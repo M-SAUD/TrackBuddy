@@ -1,0 +1,15 @@
+import { z } from 'zod';
+export const idSchema=z.string().min(1).max(100);
+export const dateSchema=z.iso.date();
+export const decimalSchema=z.string().regex(/^-?(?:0|[1-9]\d*)(?:\.\d{1,8})?$/,'Enter a valid amount with up to 8 decimal places');
+export const positiveDecimalSchema=decimalSchema.refine((value)=>Number(value)>0,'Amount must be greater than zero');
+export const currencySchema=z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/,'Use a three-letter currency code');
+export const workspaceInputSchema=z.object({name:z.string().trim().min(1,'Workspace name is required').max(100),locale:z.string().min(2).max(20),currency:currencySchema,timezone:z.string().min(1).max(80),fiscalYearStartMonth:z.number().int().min(1).max(12)});
+export const accountInputSchema=z.object({workspaceId:idSchema,name:z.string().trim().min(1,'Account name is required').max(100),type:z.enum(['cash','debit_card','credit_card','virtual','investment','receivable','payable']),currency:currencySchema,openingAmount:z.preprocess((value)=>value===''||value==null?'0':value,decimalSchema),note:z.string().trim().max(500).optional(),icon:z.string().max(40).optional(),color:z.string().max(30).optional(),excludeFromTotal:z.boolean().optional()});
+export const accountUpdateSchema=z.object({name:z.string().trim().min(1).max(100).optional(),note:z.string().trim().max(500).nullable().optional(),icon:z.string().max(40).nullable().optional(),color:z.string().max(30).nullable().optional(),excludeFromTotal:z.boolean().optional()}).refine((value)=>Object.keys(value).length>0,'No changes supplied');
+export const accountBalanceAdjustmentSchema=z.object({date:dateSchema,desiredBalance:decimalSchema,note:z.string().trim().max(500).optional()});
+export const categoryInputSchema=z.object({workspaceId:idSchema,name:z.string().trim().min(1,'Category name is required').max(100),kind:z.enum(['income','expense']),icon:z.string().max(40).optional(),color:z.string().max(30).optional()});
+export const categoryUpdateSchema=z.object({name:z.string().trim().min(1).max(100).optional(),icon:z.string().max(40).nullable().optional(),color:z.string().max(30).nullable().optional()}).refine((value)=>Object.keys(value).length>0,'No changes supplied');
+export const transactionInputSchema=z.object({workspaceId:idSchema,date:dateSchema,type:z.enum(['income','expense','transfer']),amount:positiveDecimalSchema,fromAccountId:idSchema.optional(),toAccountId:idSchema.optional(),categoryId:idSchema.optional(),exchangeRate:positiveDecimalSchema.optional(),note:z.string().max(2000).optional(),reference:z.string().max(100).optional(),tags:z.array(z.string().max(40)).max(20).optional()});
+export const documentInputSchema=z.object({workspaceId:idSchema,kind:z.enum(['invoice','bill']),contactId:idSchema,issueDate:dateSchema,dueDate:dateSchema,currency:currencySchema,note:z.string().max(2000).optional(),lines:z.array(z.object({description:z.string().trim().min(1).max(500),categoryId:idSchema,quantity:positiveDecimalSchema,unitPrice:positiveDecimalSchema,taxRateId:idSchema.nullish()})).min(1).max(100)});
+export const pinSchema=z.string().regex(/^\d{4,12}$/,'PIN must contain 4–12 digits');

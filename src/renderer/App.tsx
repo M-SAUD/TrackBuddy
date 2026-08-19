@@ -1,0 +1,2838 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
+import {
+  ArrowLeft,
+  ArrowLeftRight,
+  BookOpen,
+  CalendarClock,
+  Calculator,
+  CircleDollarSign,
+  FileBarChart,
+  Fingerprint,
+  Gauge,
+  Info,
+  Landmark,
+  Lock,
+  Menu,
+  Minus,
+  Plus,
+  ReceiptText,
+  RefreshCw,
+  Search,
+  Settings,
+  ShieldCheck,
+  Tags,
+  UsersRound,
+  WalletCards,
+  X,
+  Maximize2,
+  Paperclip,
+  Pencil,
+  SlidersHorizontal,
+  icons,
+} from "lucide-react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+  PieChart,
+  Pie,
+  Cell,
+} from "recharts";
+import type {
+  AccountDetail,
+  AccountType,
+  AppTheme,
+  Category,
+  CategoryKind,
+  FinancialAccount,
+  JournalEntry,
+  ReportResult,
+  TransactionInput,
+  Workspace,
+} from "../shared/types";
+import {
+  authenticateWithPlatformAuthenticator,
+  platformAuthenticatorAvailable,
+  registerWithPlatformAuthenticator,
+} from "./lib/webauthn";
+import { useLedgerStore } from "./store";
+import {
+  ActionItem,
+  ActionMenu,
+  Badge,
+  Button,
+  Card,
+  Empty,
+  Field,
+  Input,
+  Modal,
+  Money,
+  Select,
+} from "./components/ui";
+
+type Page =
+  | "dashboard"
+  | "transactions"
+  | "accounts"
+  | "categories"
+  | "documents"
+  | "contacts"
+  | "recurring"
+  | "budgets"
+  | "reports"
+  | "audit"
+  | "settings";
+const today = () => new Date().toISOString().slice(0, 10),
+  monthStart = () => `${today().slice(0, 7)}-01`,
+  value = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
+const dateOffset=(days:number)=>{const value=new Date();value.setDate(value.getDate()+days);return value.toISOString().slice(0,10)};
+const transactionPeriod=(preset:string)=>{const end=today();if(preset==='last-week')return{from:dateOffset(-13),to:dateOffset(-7)};if(preset==='last-month'){const value=new Date();value.setMonth(value.getMonth()-1);const from=new Date(value.getFullYear(),value.getMonth(),1).toISOString().slice(0,10),to=new Date(value.getFullYear(),value.getMonth()+1,0).toISOString().slice(0,10);return{from,to}};if(preset==='this-year')return{from:`${end.slice(0,4)}-01-01`,to:end};return{from:monthStart(),to:end}};
+const resolveAmount = (expression: string) => {
+  const source = expression.replace(/\s+/g, "");
+  if (!source || !/^[0-9+*/.\-()]+$/.test(source)) return "";
+  let index = 0;
+  const readExpression = (): number | undefined => {
+    let result = readTerm();
+    while (result !== undefined && (source[index] === "+" || source[index] === "-")) {
+      const operator = source[index++], right = readTerm();
+      if (right === undefined) return undefined;
+      result = operator === "+" ? result + right : result - right;
+    }
+    return result;
+  };
+  const readTerm = (): number | undefined => {
+    let result = readFactor();
+    while (result !== undefined && (source[index] === "*" || source[index] === "/")) {
+      const operator = source[index++], right = readFactor();
+      if (right === undefined || (operator === "/" && right === 0)) return undefined;
+      result = operator === "*" ? result * right : result / right;
+    }
+    return result;
+  };
+  const readFactor = (): number | undefined => {
+    const sign = source[index] === "-" ? (index++, -1) : 1;
+    if (source[index] === "(") {
+      index++;
+      const result = readExpression();
+      if (source[index++] !== ")") return undefined;
+      return result === undefined ? undefined : sign * result;
+    }
+    const match = source.slice(index).match(/^(?:\d+(?:\.\d*)?|\.\d+)/);
+    if (!match) return undefined;
+    index += match[0].length;
+    return sign * Number(match[0]);
+  };
+  const result = readExpression();
+  return result !== undefined && index === source.length && Number.isFinite(result) && result >= 0
+    ? String(Number(result.toFixed(8)))
+    : "";
+};
+export { resolveAmount };
+
+function unwrap<T>(
+  result: { ok: true; data: T } | { ok: false; error: { message: string } },
+) {
+  if (!result.ok) throw new Error(result.error.message);
+  return result.data;
+}
+function useAction() {
+  const refresh = useLedgerStore((s) => s.refresh),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  const run = async (action: () => Promise<unknown>, after?: () => void) => {
+    setBusy(true);
+    setError("");
+    try {
+      await action();
+      await refresh();
+      after?.();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Operation failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, error, run, clear: () => setError("") };
+}
+
+export function App() {
+  const [auth, setAuth] = useState<{
+      pinConfigured: boolean;
+      locked: boolean;
+      helloEnrolled: boolean;
+    }>(),
+    [error, setError] = useState("");
+  const load = async () => {
+    const result = await window.ledgerApi.auth.status();
+    if (result.ok) setAuth(result.data);
+    else setError(result.error.message);
+  };
+  useEffect(() => {
+    void load();
+  }, []);
+  if (!auth) return <Splash text={error || "Opening your secure ledger…"} />;
+  if (!auth.pinConfigured) return <PinSetup onDone={load} />;
+  if (auth.locked)
+    return <Unlock helloEnrolled={auth.helloEnrolled} onDone={load} />;
+  return <LedgerApplication onLocked={load} />;
+}
+function TitleBar() {
+  return (
+    <div className="titlebar">
+      <div className="titlebar-drag">
+        <BookOpen size={14} /> Arham Ledger
+      </div>
+      <div className="window-controls">
+        <button
+          aria-label="Minimize"
+          onClick={() => void window.ledgerApi.system.minimize()}
+        >
+          <Minus />
+        </button>
+        <button
+          aria-label="Maximize or restore"
+          onClick={() => void window.ledgerApi.system.toggleMaximize()}
+        >
+          <Maximize2 />
+        </button>
+        <button
+          aria-label="Close"
+          className="close"
+          onClick={() => void window.ledgerApi.system.close()}
+        >
+          <X />
+        </button>
+      </div>
+    </div>
+  );
+}
+function Splash({ text }: { text: string }) {
+  return (
+    <>
+      <TitleBar />
+      <main className="auth-page">
+        <div className="brand-orb">
+          <BookOpen />
+        </div>
+        <h1>Arham Ledger</h1>
+        <p>{text}</p>
+      </main>
+    </>
+  );
+}
+function PinSetup({ onDone }: { onDone(): Promise<void> }) {
+  const [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget),
+      pin = value(form, "pin");
+    if (pin !== value(form, "confirm")) return setError("PINs do not match");
+    setBusy(true);
+    const result = await window.ledgerApi.auth.setupPin(pin);
+    setBusy(false);
+    if (!result.ok) setError(result.error.message);
+    else await onDone();
+  };
+  return (
+    <>
+      <TitleBar />
+      <main className="auth-page">
+        <Card className="auth-card">
+          <div className="brand-orb">
+            <ShieldCheck />
+          </div>
+          <p className="eyebrow">LOCAL-FIRST SECURITY</p>
+          <h1>Create your ledger PIN</h1>
+          <p>
+            Your PIN protects access to financial data stored on this device.
+          </p>
+          <form onSubmit={submit} className="form-stack">
+            <Field label="PIN (4–12 digits)">
+              <Input
+                name="pin"
+                type="password"
+                inputMode="numeric"
+                pattern="\d{4,12}"
+                required
+                autoFocus
+              />
+            </Field>
+            <Field label="Confirm PIN">
+              <Input
+                name="confirm"
+                type="password"
+                inputMode="numeric"
+                required
+              />
+            </Field>
+            {error && <div className="form-error">{error}</div>}
+            <Button disabled={busy}>{busy ? "Securing…" : "Create PIN"}</Button>
+          </form>
+        </Card>
+      </main>
+    </>
+  );
+}
+function Unlock({
+  helloEnrolled,
+  onDone,
+}: {
+  helloEnrolled: boolean;
+  onDone(): Promise<void>;
+}) {
+  const [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  const pin = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setBusy(true);
+    const result = await window.ledgerApi.auth.unlockPin(
+      value(new FormData(event.currentTarget), "pin"),
+    );
+    setBusy(false);
+    if (!result.ok) setError(result.error.message);
+    else await onDone();
+  };
+  const hello = async () => {
+    setBusy(true);
+    try {
+      const options = unwrap(
+          await window.ledgerApi.auth.authenticationOptions(),
+        ),
+        response = await authenticateWithPlatformAuthenticator(options);
+      unwrap(await window.ledgerApi.auth.verifyAuthentication(response));
+      await onDone();
+    } catch (reason) {
+      setError(
+        reason instanceof Error ? reason.message : "Windows Hello failed",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <TitleBar />
+      <main className="auth-page">
+        <Card className="auth-card">
+          <div className="brand-orb">
+            <Lock />
+          </div>
+          <p className="eyebrow">WELCOME BACK</p>
+          <h1>Unlock your ledger</h1>
+          <p>Financial data stays on this device.</p>
+          {helloEnrolled && (
+            <Button className="hello-button" onClick={() => void hello()}>
+              <Fingerprint /> Use Windows Hello
+            </Button>
+          )}
+          <div className="divider">or enter PIN</div>
+          <form onSubmit={pin} className="form-stack">
+            <Field label="PIN">
+              <Input name="pin" type="password" required autoFocus />
+            </Field>
+            {error && <div className="form-error">{error}</div>}
+            <Button disabled={busy}>{busy ? "Checking…" : "Unlock"}</Button>
+          </form>
+        </Card>
+      </main>
+    </>
+  );
+}
+
+function LedgerApplication({ onLocked }: { onLocked(): Promise<void> }) {
+  const {
+      workspaces,
+      workspaceId,
+      setWorkspace,
+      loadWorkspaces,
+      error,
+      clearError,
+    } = useLedgerStore(),
+    [page, setPage] = useState<Page>("dashboard"),
+    [menuOpen, setMenuOpen] = useState(false),
+    [accountOpen, setAccountOpen] = useState(false),
+    [,setAmount] = useState(""),
+    [workspaceOpen, setWorkspaceOpen] = useState(false),
+    [detailId, setDetailId] = useState<string>();
+  useEffect(() => {
+    void loadWorkspaces();
+  }, [loadWorkspaces]);
+  if (!workspaces.length)
+    return (
+      <>
+        <TitleBar />
+        <Onboarding onCreated={loadWorkspaces} />
+      </>
+    );
+  const workspace =
+    workspaces.find((item) => item.id === workspaceId) ?? workspaces[0]!;
+  const nav: Array<[Page, string, ReactNode]> = [
+    ["dashboard", "Overview", <Gauge />],
+    ["transactions", "Transactions", <ArrowLeftRight />],
+    ["accounts", "Accounts", <WalletCards />],
+    ["categories", "Categories", <Tags />],
+    ["documents", "Invoices & bills", <ReceiptText />],
+    ["contacts", "Contacts & taxes", <UsersRound />],
+    ["recurring", "Recurring", <CalendarClock />],
+    ["budgets", "Budgets", <CircleDollarSign />],
+    ["reports", "Reports", <FileBarChart />],
+    ["audit", "Audit history", <BookOpen />],
+    ["settings", "Settings", <Settings />],
+  ];
+  const go = (next: Page) => {
+    setPage(next);
+    setDetailId(undefined);
+    setMenuOpen(false);
+  };
+  return (
+    <div className="desktop">
+      <TitleBar />
+      <div className="app-shell">
+        <aside className={menuOpen ? "sidebar open" : "sidebar"}>
+          <div className="sidebar-brand">
+            <div className="brand-small">
+              <BookOpen />
+            </div>
+            <div>
+              <strong>Arham Ledger</strong>
+              <span>Personal finance</span>
+            </div>
+          </div>
+          <nav>
+            {nav.map(([idValue, label, icon]) => (
+              <button
+                key={idValue}
+                className={page === idValue ? "active" : ""}
+                onClick={() => go(idValue)}
+              >
+                {icon}
+                {label}
+              </button>
+            ))}
+          </nav>
+          <button className="sidebar-settings" onClick={() => go("settings")}>
+            <Settings /> Settings
+          </button>
+        </aside>
+        <main className="workspace">
+          <header className="topbar">
+            <Button
+              variant="ghost"
+              className="menu-button"
+              onClick={() => setMenuOpen(!menuOpen)}
+            >
+              <Menu />
+            </Button>
+            <div className="workspace-select">
+              <div className="avatar">
+                <Landmark />
+              </div>
+              <div>
+                <span>Active workspace</span>
+                <Select
+                  value={workspace.id}
+                  onChange={(event) => setWorkspace(event.target.value)}
+                >
+                  {workspaces.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <Button
+                variant="secondary"
+                className="new-workspace"
+                onClick={() => setWorkspaceOpen(true)}
+              >
+                <Plus /> New workspace
+              </Button>
+            </div>
+            <div className="top-actions">
+              <span className="sync-state">
+                <i /> Saved locally
+              </span>
+              <Button
+                variant="ghost"
+                onClick={async () => {
+                  await window.ledgerApi.auth.lock();
+                  await onLocked();
+                }}
+              >
+                <Lock /> Lock
+              </Button>
+            </div>
+          </header>
+          {error && (
+            <div className="global-error">
+              {error}
+              <button onClick={clearError}>×</button>
+            </div>
+          )}
+          <div className="page-content">
+            {detailId ? (
+              <AccountDetails
+                accountId={detailId}
+                onBack={() => setDetailId(undefined)}
+                workspace={workspace}
+              />
+            ) : (
+              <PageContent
+                page={page}
+                workspace={workspace}
+                onAccountOpen={() => setAccountOpen(true)}
+                onDetail={setDetailId}
+              />
+            )}
+            {['+','−','×','÷','='].map((key)=><button type="button" key={key} onClick={()=>setAmount((current)=>key==='='?(resolveAmount(current)||current):`${current}${key==='−'?'-':key==='×'?'*':key==='÷'?'/':key}`)}>{key}</button>)}
+          </div>
+        </main>
+      </div>
+      <AccountModal
+        open={accountOpen}
+        onOpenChange={setAccountOpen}
+        workspace={workspace}
+      />
+      <WorkspaceModal open={workspaceOpen} onOpenChange={setWorkspaceOpen} />
+    </div>
+  );
+}
+function WorkspaceModal({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange(value: boolean): void;
+}) {
+  const action = useAction(),loadWorkspaces=useLedgerStore((state)=>state.loadWorkspaces),setWorkspace=useLedgerStore((state)=>state.setWorkspace);
+  return (
+    <Modal
+      open={open}
+      onOpenChange={onOpenChange}
+      title="New workspace"
+      description="Create a separate set of accounts and transactions."
+    >
+      <form
+        className="form-grid"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          void action.run(
+            async () => {
+              const created=unwrap(
+                await window.ledgerApi.workspaces.create({
+                  name: value(form, "name"),
+                  locale: "en-LK",
+                  currency: value(form, "currency"),
+                  timezone: "Asia/Colombo",
+                  fiscalYearStartMonth: 4,
+                }),
+              );
+              await loadWorkspaces();
+              setWorkspace(created.id);
+            },
+            () => onOpenChange(false),
+          );
+        }}
+      >
+        <Field label="Workspace name">
+          <Input
+            name="name"
+            required
+            autoFocus
+            placeholder="Personal, household, or business"
+          />
+        </Field>
+        <Field label="Default currency">
+          <CurrencySelect name="currency" />
+        </Field>
+        {action.error && <div className="form-error full">{action.error}</div>}
+        <div className="modal-actions full">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => onOpenChange(false)}
+          >
+            Cancel
+          </Button>
+          <Button>Create workspace</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+function PageContent({
+  page,
+  workspace,
+  onAccountOpen,
+  onDetail,
+}: {
+  page: Page;
+  workspace: Workspace;
+  onAccountOpen(): void;
+  onDetail(id: string): void;
+}) {
+  if (page === "dashboard") return <Dashboard workspace={workspace} />;
+  if (page === "transactions") return <Transactions workspace={workspace} />;
+  if (page === "accounts")
+    return (
+      <Accounts
+        workspace={workspace}
+        onAdd={onAccountOpen}
+        onDetail={onDetail}
+      />
+    );
+  if (page === "categories") return <Categories workspace={workspace} />;
+  if (page === "documents") return <Documents workspace={workspace} />;
+  if (page === "contacts") return <Contacts workspace={workspace} />;
+  if (page === "recurring") return <Recurring workspace={workspace} />;
+  if (page === "budgets") return <Budgets workspace={workspace} />;
+  if (page === "reports") return <Reports workspace={workspace} />;
+  if (page === "audit") return <Audit />;
+  return <SettingsPage workspace={workspace} />;
+}
+function Onboarding({ onCreated }: { onCreated(): Promise<void> }) {
+  const [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    const result = await window.ledgerApi.workspaces.create({
+      name: value(form, "name"),
+      locale: "en-LK",
+      currency: value(form, "currency"),
+      timezone: "Asia/Colombo",
+      fiscalYearStartMonth: 4,
+    });
+    setBusy(false);
+    if (!result.ok) setError(result.error.message);
+    else await onCreated();
+  };
+  return (
+    <main className="auth-page onboarding">
+      <Card className="auth-card wide">
+        <p className="eyebrow">GET STARTED</p>
+        <h1>Create your first workspace</h1>
+        <p>
+          A workspace keeps one set of accounts, categories, and transactions
+          together.
+        </p>
+        <form onSubmit={submit} className="form-grid">
+          <Field label="Workspace name">
+            <Input
+              name="name"
+              placeholder="Home or Arham Ledger"
+              required
+              autoFocus
+            />
+          </Field>
+          <Field label="Default currency">
+            <CurrencySelect name="currency" />
+          </Field>
+          <div className="field full">
+            <span>Defaults</span>
+            <div className="static-field">
+              en-LK · Asia/Colombo · April fiscal year
+            </div>
+          </div>
+          {error && <div className="form-error full">{error}</div>}
+          <Button className="full" disabled={busy}>
+            {busy ? "Creating…" : "Create workspace"}
+          </Button>
+        </form>
+      </Card>
+    </main>
+  );
+}
+
+function PageHeader({
+  eyebrow,
+  title,
+  description,
+  actions,
+  compact=false,
+}: {
+  eyebrow: string;
+  title: string;
+  description: string;
+  actions?: ReactNode;
+  compact?: boolean;
+}) {
+  // Page subtitles are intentionally suppressed to keep every workspace view compact.
+  void description;
+  return (
+    <div className={`page-header ${compact?'compact-page-header':''}`}>
+      <div>
+        <p className="eyebrow">{eyebrow}</p>
+        <h1>{title}</h1>
+      </div>
+      <div className="header-actions">{actions}</div>
+    </div>
+  );
+}
+function Dashboard({ workspace }: { workspace: Workspace }) {
+  const { dashboard, refresh, loading } = useLedgerStore(),
+    [pieKind,setPieKind]=useState<'expenses'|'income'>('expenses'),
+    chart = useMemo(
+      () =>
+        ["income", "expenses"].flatMap((key) =>
+          (dashboard?.[key as "income" | "expenses"] ?? []).map((section) => ({
+            name: `${key === "income" ? "Income" : "Expense"} ${section.currency}`,
+            amount: Number(section.total),
+          })),
+        ),
+      [dashboard],
+    );
+  const categories = (kind: "income" | "expenses") =>
+    (dashboard?.[kind] ?? [])
+      .flatMap((section) =>
+        section.rows.map((row) => ({
+          ...row,
+          currency: section.currency,
+          amount: Number(row.amount),
+        })),
+      )
+      .sort((a, b) => b.amount - a.amount);
+  const pieRows=categories(pieKind),pieTop=pieRows.slice(0,5),pieOther=pieRows.slice(5).reduce((sum,row)=>sum+row.amount,0),pieData=pieOther?[...pieTop,{id:'other',name:'Other',amount:pieOther,currency:pieRows[0]?.currency??workspace.currency}]:pieTop;
+  return (
+    <>
+      <PageHeader
+        eyebrow="FINANCIAL OVERVIEW"
+        title={`Welcome, ${workspace.name}`}
+        description="A clear view of balances and activity across this workspace."
+        actions={
+          <Button variant="secondary" onClick={() => void refresh()}>
+            <RefreshCw className={loading ? "spin" : ""} /> Refresh
+          </Button>
+        }
+      />
+      <div className="metric-grid">
+        <Metric label="Included balance" sections={dashboard?.balances} />
+        <Metric label="Income this month" sections={dashboard?.income} />
+        <Metric label="Expenses this month" sections={dashboard?.expenses} />
+        <Card className="metric">
+          <span>Needs attention</span>
+          <strong>
+            {(dashboard?.pendingRecurring ?? 0) +
+              (dashboard?.overdueDocuments ?? 0)}
+          </strong>
+          <small>Recurring and overdue items</small>
+        </Card>
+      </div>
+      <div className="dashboard-grid">
+        <Card>
+          <div className="card-title">
+            <div>
+              <span>THIS MONTH</span>
+              <h2>Income and spending</h2>
+            </div>
+          </div>
+          {chart.length ? (
+            <div className="chart">
+              <ResponsiveContainer>
+                <BarChart data={chart}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                  <XAxis dataKey="name" />
+                  <YAxis />
+                  <Tooltip />
+                  <Bar dataKey="amount" fill="#0c66e4" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <Empty
+              title="No activity yet"
+              text="Add a transaction to populate this chart."
+            />
+          )}
+        </Card>
+        <Card>
+          <div className="card-title">
+            <div>
+              <span>LATEST ACTIVITY</span>
+              <h2>Recent entries</h2>
+            </div>
+          </div>
+          {dashboard?.recent.length ? (
+            <div className="compact-list">
+              {dashboard.recent.map((entry) => (
+                <div key={entry.id}>
+                  <span>
+                    <strong>{entry.description}</strong>
+                    <small>
+                      {entry.date} · {entry.type}
+                    </small>
+                  </span>
+                  <Money value={entry.amount} currency={entry.currency} />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <Empty
+              title="Your ledger is ready"
+              text="Record income, an expense, or a transfer."
+            />
+          )}
+        </Card>
+      </div>
+      <div className="dashboard-grid category-charts">
+        <Card className="pie-card">
+          <div className="card-title"><div><span>CATEGORY SHARE</span><h2>{pieKind==='expenses'?'Spending':'Income'} by category</h2></div><div className="chart-toggle" role="group" aria-label="Pie chart type"><Button type="button" variant={pieKind==='expenses'?'primary':'secondary'} onClick={()=>setPieKind('expenses')}>Expenses</Button><Button type="button" variant={pieKind==='income'?'primary':'secondary'} onClick={()=>setPieKind('income')}>Income</Button></div></div>
+          {pieData.length ? <><div className="pie-chart"><ResponsiveContainer><PieChart><Pie data={pieData} dataKey="amount" nameKey="name" innerRadius="58%" outerRadius="80%" paddingAngle={2}>{pieData.map((row,index)=><Cell key={row.id} fill={['#0c66e4','#36b37e','#6554c0','#ff8b00','#e044a7','#6b778c'][index]}/>)}</Pie><Tooltip formatter={(amount,name)=>[new Intl.NumberFormat('en-LK',{style:'currency',currency:pieData[0]?.currency??workspace.currency}).format(Number(amount)),name]}/></PieChart></ResponsiveContainer></div><div className="pie-breakdown">{pieData.map((row,index)=>{const total=pieData.reduce((sum,item)=>sum+item.amount,0)||1;return <div key={row.id}><i style={{backgroundColor:['#0c66e4','#36b37e','#6554c0','#ff8b00','#e044a7','#6b778c'][index]}}/><span>{row.name} <small>{Math.round(row.amount/total*100)}%</small></span><Money value={String(row.amount)} currency={row.currency}/></div>})}</div></> : <Empty title="No category activity" text="Post entries to see the category share."/>}
+        </Card>
+        {(["expenses", "income"] as const).map((kind) => (
+          <Card key={kind}>
+            <div className="card-title">
+              <h2>
+                {kind === "expenses"
+                  ? "Spending by category"
+                  : "Income by category"}
+              </h2>
+            </div>
+            {categories(kind).length ? (
+              <div className="horizontal-bars">
+                {categories(kind).map((row, index) => {
+                  const maximum = categories(kind)[0]?.amount || 1;
+                  return (
+                    <div key={row.id}>
+                      <span>{row.name}</span>
+                      <b>
+                        <i
+                          style={{
+                            width: `${(row.amount / maximum) * 100}%`,
+                            background: `hsl(${212 + index * 32} 72% 48%)`,
+                          }}
+                        />
+                      </b>
+                      <strong>
+                        <Money
+                          value={String(row.amount)}
+                          currency={row.currency}
+                        />
+                      </strong>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <Empty
+                title="No category activity"
+                text="Post entries to see category breakdowns."
+              />
+            )}
+          </Card>
+        ))}
+      </div>
+    </>
+  );
+}
+function Metric({
+  label,
+  sections,
+}: {
+  label: string;
+  sections?: Array<{ currency: string; total: string }>;
+}) {
+  const first = sections?.[0];
+  return (
+    <Card className="metric">
+      <span>{label}</span>
+      <strong>
+        {first ? (
+          <Money value={first.total} currency={first.currency} />
+        ) : (
+          <span>—</span>
+        )}
+      </strong>
+      <small>
+        {sections && sections.length > 1
+          ? `${sections.length} currencies kept separate`
+          : "Current period"}
+      </small>
+    </Card>
+  );
+}
+
+export { TransactionContext };
+
+function Transactions({ workspace }: { workspace: Workspace }) {
+  const { transactions, accounts, categories } = useLedgerStore(),
+    [open, setOpen] = useState(false),
+    [editing, setEditing] = useState<JournalEntry>(),
+    [search, setSearch] = useState(""),
+    [period,setPeriod]=useState('this-month'),
+    [expanded, setExpanded] = useState<string>(),
+    action = useAction(),
+    range=transactionPeriod(period),
+    visible = transactions.filter((entry) =>
+      entry.date>=range.from&&entry.date<=range.to&&
+      `${entry.description} ${entry.note ?? ""} ${entry.reference ?? ""}`
+        .toLowerCase()
+        .includes(search.toLowerCase()),
+    ),
+    income=visible.filter((entry)=>entry.type==='income').reduce((sum,entry)=>sum+Number(entry.amount),0),
+    expenses=visible.filter((entry)=>entry.type==='expense').reduce((sum,entry)=>sum+Number(entry.amount),0),
+    groups = Object.entries(
+      visible.reduce<Record<string, JournalEntry[]>>((result, entry) => {
+        (result[entry.date] ??= []).push(entry);
+        return result;
+      }, {}),
+    );
+  const TransactionContext = ({entry,accounts,categories}:{entry:JournalEntry;accounts:FinancialAccount[];categories:Category[]}) => {
+    const category=categories.find((item)=>item.id===entry.categoryId);
+    const from=accounts.find((item)=>item.id===entry.fromAccountId);
+    const to=accounts.find((item)=>item.id===entry.toAccountId);
+    const account=entry.type==='expense'?from:to;
+    const accountChip=(item:FinancialAccount|undefined,label?:string)=><span className="record-account"><IconVisual name={item?.icon}/><b>{label?`${label} ${item?.name??'Account'}`:item?.name??'Account'}</b></span>;
+    if(entry.type==='transfer') return <span className="transaction-context">{accountChip(from)}<span className="context-arrow" aria-hidden="true">-&gt;</span>{accountChip(to)}</span>;
+    return <span className="transaction-context">{category&&<span className="record-category" style={{color:category.color??undefined}}><IconVisual name={category.icon}/><b>{category.name}</b></span>}{accountChip(account,entry.type==='expense'?'From':'To')}</span>;
+  };
+  return (
+    <>
+      <PageHeader
+        eyebrow="MONEY MOVEMENT"
+        title="Transactions"
+        description="Income, expenses, and transfers grouped by posting date."
+        compact
+        actions={
+          <Button
+            onClick={() => {
+              setEditing(undefined);
+              setOpen(true);
+            }}
+          >
+            <Plus /> New transaction
+          </Button>
+        }
+      />
+      <div className="transaction-summary" aria-label="Transaction period summary"><div><span>Income</span><strong><Money value={String(income)} currency={workspace.currency} tone="income"/></strong></div><div><span>Expenses</span><strong><Money value={String(expenses)} currency={workspace.currency} tone="expense"/></strong></div><div className={income-expenses<0?'negative-flow':''}><span>Net flow</span><strong><Money value={String(income-expenses)} currency={workspace.currency} tone="net"/></strong></div></div>
+      <Card>
+        <div className="table-tools">
+          <div className="search">
+            <Search />
+            <Input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search notes or references"
+            />
+          </div>
+          <div className="period-filters" role="group" aria-label="Transaction date range">{[['this-month','This month'],['last-week','Last week'],['last-month','Last month'],['this-year','This year']].map(([key,label])=><Button key={key} type="button" variant={period===key?'primary':'secondary'} onClick={()=>setPeriod(key!)}>{label}</Button>)}</div>
+          <span className="entries-status-help">
+            <Badge tone="blue">{visible.length} entries</Badge>
+            <span
+              className="status-help"
+              role="img"
+              aria-label="About reconciliation status"
+              title="Unreconciled means a posted transaction has not yet been matched to an account statement. Mark it reconciled after checking it against your statement."
+            ><Info aria-hidden="true" /></span>
+          </span>
+        </div>
+        {groups.length ? (
+          <div className="date-groups">
+            {groups.map(([date, entries]) => (
+              <section key={date}>
+                <h3>
+                  {new Date(`${date}T12:00:00`).toLocaleDateString(undefined, {
+                    weekday: "long",
+                    month: "long",
+                    day: "numeric",
+                  })}
+                </h3>
+                {entries.map((entry) => (
+                  <div
+                    className={`transaction-row ${entry.deletedAt ? "deleted" : ""}`}
+                    key={entry.id}
+                    onClick={() =>
+                      setExpanded(expanded === entry.id ? undefined : entry.id)
+                    }
+                  >
+                    <span>
+                      <strong>{transactionTitle(entry, accounts, categories)}</strong>
+                      <small>
+                        {entry.type} ·{" "}
+                        <TransactionContext entry={entry} accounts={accounts} categories={categories}/>{entry.reference || entry.note ? ` · ${entry.reference || entry.note}` : ""}
+                      </small>
+                    </span>
+                    <Money value={entry.amount} currency={entry.currency} tone={entry.type==='income'?'income':entry.type==='expense'?'expense':'transfer'} />
+                    <span title={entry.reconciled ? 'This posted transaction has been reconciled against an account statement.' : 'This posted transaction has not yet been reconciled against an account statement.'}><Badge
+                      tone={
+                        entry.deletedAt
+                          ? "red"
+                          : entry.reconciled
+                            ? "green"
+                            : "neutral"
+                      }
+                    >
+                      {entry.deletedAt
+                        ? "Deleted"
+                        : entry.reconciled
+                          ? "Reconciled"
+                          : "Unreconciled"}
+                    </Badge></span>
+                    <ActionMenu label={`Actions for ${entry.description}`}>
+                      {entry.deletedAt ? (
+                        <ActionItem
+                          onSelect={() =>
+                            void action.run(async () => {
+                              unwrap(
+                                await window.ledgerApi.transactions.restore(
+                                  entry.id,
+                                ),
+                              );
+                            })
+                          }
+                        >
+                          Restore
+                        </ActionItem>
+                      ) : (
+                        <>
+                          <ActionItem
+                            onSelect={() => {
+                              setEditing(entry);
+                              setOpen(true);
+                            }}
+                          >
+                            Edit
+                          </ActionItem>
+                          <ActionItem
+                            onSelect={() =>
+                              void action.run(async () => {
+                                unwrap(
+                                  await window.ledgerApi.attachments.add(
+                                    workspace.id,
+                                    entry.id,
+                                  ),
+                                );
+                              })
+                            }
+                          >
+                            Attach receipt
+                          </ActionItem>
+                          <ActionItem
+                            onSelect={() =>
+                              void action.run(async () => {
+                                unwrap(
+                                  await window.ledgerApi.transactions.reconcile(
+                                    entry.id,
+                                    !entry.reconciled,
+                                  ),
+                                );
+                              })
+                            }
+                          >
+                            {entry.reconciled
+                              ? "Mark unreconciled"
+                              : "Mark reconciled"}
+                          </ActionItem>
+                          <ActionItem
+                            danger
+                            onSelect={() => {
+                              if (
+                                confirm(
+                                  "Delete this transaction? It can be restored from the transaction list.",
+                                )
+                              )
+                                void action.run(async () => {
+                                  unwrap(
+                                    await window.ledgerApi.transactions.remove(
+                                      entry.id,
+                                      "Deleted from transaction list",
+                                    ),
+                                  );
+                                });
+                            }}
+                          >
+                            Delete
+                          </ActionItem>
+                        </>
+                      )}
+                    </ActionMenu>
+                    {expanded === entry.id && (
+                      <div className="transaction-detail">
+                        <span>
+                          <b>Type</b>
+                          {entry.type}
+                        </span>
+                        <span>
+                          <b>Date</b>
+                          {entry.date}
+                        </span>
+                        <span>
+                          <b>Note</b>
+                          {entry.note || "No note"}
+                        </span>
+                        <span>
+                          <b>Status</b>
+                          {entry.reconciled ? "Reconciled" : "Unreconciled"}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </section>
+            ))}
+          </div>
+        ) : (
+          <Empty
+            title="No matching transactions"
+            text="Create a transaction or change your search."
+          />
+        )}
+      </Card>
+      <TransactionModal
+        open={open}
+        onOpenChange={setOpen}
+        workspace={workspace}
+        accounts={accounts}
+        categories={categories}
+        entry={editing}
+      />
+    </>
+  );
+}
+function TransactionContext({entry,accounts,categories}:{entry:JournalEntry;accounts:FinancialAccount[];categories:Category[]}){const category=categories.find((item)=>item.id===entry.categoryId),from=accounts.find((item)=>item.id===entry.fromAccountId),to=accounts.find((item)=>item.id===entry.toAccountId);if(entry.type==='transfer')return <span className="transaction-context"><IconVisual name={from?.icon}/>{from?.name??'Account'} → <IconVisual name={to?.icon}/>{to?.name??'Account'}</span>;return <span className="transaction-context">{category&&<><i style={{color:category.color??undefined}}><IconVisual name={category.icon}/></i>{category.name} · </>}{entry.type==='expense'?'From':'To'} {entry.type==='expense'?from?.name:to?.name}</span>}
+function transactionTitle(entry:JournalEntry,accounts:FinancialAccount[],categories:Category[]){const category=categories.find((item)=>item.id===entry.categoryId),from=accounts.find((item)=>item.id===entry.fromAccountId),to=accounts.find((item)=>item.id===entry.toAccountId);if(entry.type==='transfer')return `${from?.name??'Account'} → ${to?.name??'Account'}`;return entry.note?.trim()||category?.name||(entry.type==='income'?'Income':'Expense')}
+function CalculatorPopover({amount,onApply}:{amount:string;onApply(value:string):void}){const[open,setOpen]=useState(false),[expression,setExpression]=useState(amount),[error,setError]=useState(''),result=resolveAmount(expression),append=(key:string)=>setExpression((current)=>key==='Backspace'?current.slice(0,-1):`${current}${key}`),apply=()=>{if(!result)return setError('Enter a valid calculation.');onApply(result);setError('');setOpen(false)};return <div className="calculator-popover-wrap"><Button type="button" variant="secondary" onClick={()=>{setExpression(amount);setError('');setOpen(true)}}>Calculator</Button>{open&&<div className="calculator-popover" role="dialog" aria-label="Amount calculator" onKeyDown={(event)=>{if(event.key==='Escape'){event.preventDefault();setOpen(false)}if(event.key==='Enter'){event.preventDefault();apply()}}}><span className="calculator-label">Expression</span><Input aria-label="Calculator expression" value={expression} onChange={(event)=>{if(/^[0-9+*/.\-()\s]*$/.test(event.target.value)){setExpression(event.target.value);setError('')}}} autoFocus/><span className="calculator-label">Result</span><strong className="calculator-result">{result||'—'}</strong><div className="calculator-keypad">{['7','8','9','4','5','6','1','2','3','.','0','Backspace','+','-','*','/','='].map((key)=><button type="button" key={key} className={key==='='?'equals':''} onClick={()=>key==='='?setExpression((current)=>resolveAmount(current)||current):append(key)}>{key==='Backspace'?'⌫':key==='*'?'×':key==='/'?'÷':key}</button>)}</div>{error&&<small className="calculator-error" role="alert">{error}</small>}<div className="calculator-actions"><Button type="button" variant="secondary" onClick={()=>setOpen(false)}>Cancel</Button><Button type="button" disabled={!result} onClick={apply}>Apply amount</Button></div></div>}</div>}
+export { CalculatorPopover };
+
+function CompactCalculatorPopover({amount,onApply}:{amount:string;onApply(value:string):void}) {
+  const [open,setOpen]=useState(false),[expression,setExpression]=useState(amount),[error,setError]=useState("");
+  const result=resolveAmount(expression);
+  const close=()=>{setError("");setOpen(false)};
+  const append=(key:string)=>setExpression((current)=>key==='Backspace'?current.slice(0,-1):`${current}${key}`);
+  const apply=()=>{if(!result){setError("Enter a valid calculation such as 34 + 333.");return;}onApply(result);close();};
+  return <div className="calculator-popover-wrap">
+    <Button type="button" variant="secondary" className="calculator-trigger" aria-label="Open amount calculator" title="Calculator" aria-expanded={open} onClick={()=>{setExpression(amount);setError("");setOpen(true)}}><Calculator aria-hidden="true"/></Button>
+    {open&&<div className="calculator-popover" role="dialog" aria-modal="true" aria-label="Amount calculator" onKeyDown={(event)=>{if(event.key==='Escape'){event.preventDefault();close();}if(event.key==='Enter'){event.preventDefault();apply();}}}>
+      <span className="calculator-label">Expression</span>
+      <Input aria-label="Calculator expression" aria-describedby={error?"calculator-error":undefined} value={expression} onChange={(event)=>{if(/^[0-9+*/.\-()\s]*$/.test(event.target.value)){setExpression(event.target.value);setError("");}}} autoFocus/>
+      <span className="calculator-label">Result</span><strong className="calculator-result">{result||"—"}</strong>
+      <div className="calculator-keypad">{['7','8','9','4','5','6','1','2','3','.','0','Backspace','+','-','*','/','='].map((key)=><button type="button" key={key} className={key==='='?'equals':''} onClick={()=>key==='='?setExpression((current)=>resolveAmount(current)||current):append(key)}>{key==='Backspace'?'Backspace':key==='*'?'×':key==='/'?'÷':key}</button>)}</div>
+      {error&&<small id="calculator-error" className="calculator-error" role="alert">{error}</small>}
+      <div className="calculator-actions"><Button type="button" variant="secondary" onClick={close}>Cancel</Button><Button type="button" disabled={!result} onClick={apply}>Apply amount</Button></div>
+    </div>}
+  </div>;
+}
+
+function TransactionModal({
+  open,
+  onOpenChange,
+  workspace,
+  accounts,
+  categories,
+  entry,
+  defaultAccountId,
+  onSaved,
+}: {
+  open: boolean;
+  onOpenChange(value: boolean): void;
+  workspace: Workspace;
+  accounts: FinancialAccount[];
+  categories: Category[];
+  entry?: JournalEntry;
+  defaultAccountId?: string;
+  onSaved?(): void | Promise<void>;
+}) {
+  const [type, setType] = useState<"income" | "expense" | "transfer">(
+      "expense",
+    ),
+    [from, setFrom] = useState(""),
+    [to, setTo] = useState(""),
+    [amount, setAmount] = useState(""),
+    [amountError,setAmountError] = useState(""),
+    [attachReference, setAttachReference] = useState(false),
+    [referenceFile,setReferenceFile] = useState<{path:string;name:string}>(),
+    [attachmentError,setAttachmentError]=useState(''),
+    [calculatorOpen, setCalculatorOpen] = useState(false),
+    action = useAction();
+  useEffect(() => {
+    if (open) {
+      setType(
+        entry?.type === "income" ||
+          entry?.type === "expense" ||
+          entry?.type === "transfer"
+          ? entry.type
+          : "expense",
+      );
+      const ids = entry?.lines.map((line) => line.accountId) ?? [];
+      setFrom(accounts.find((a) => ids.includes(a.id))?.id ?? "");
+      setTo(accounts.find((a) => ids.includes(a.id))?.id ?? "");
+      if(!entry&&defaultAccountId)setFrom(defaultAccountId);
+      setAmount(entry?.amount ?? "");
+      setAmountError("");
+      setAttachReference(false);
+      setReferenceFile(undefined);setAttachmentError('');
+    }
+  }, [open, entry, accounts, defaultAccountId]);
+  const active = accounts.filter((a) => !a.isArchived),
+    source = active.find((a) => a.id === from),
+    destination = active.find((a) => a.id === to),
+    cross =
+      type === "transfer" &&
+      source &&
+      destination &&
+      source.currency !== destination.currency;
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget),
+      input: TransactionInput = {
+        workspaceId: workspace.id,
+        date: value(form, "date"),
+        type,
+        amount,
+        note: value(form, "note"),
+      };
+    if (type === "income") {
+      input.toAccountId = value(form, "to");
+      input.categoryId = value(form, "category");
+    } else if (type === "expense") {
+      input.fromAccountId = value(form, "from");
+      input.categoryId = value(form, "category");
+    } else {
+      input.fromAccountId = value(form, "from");
+      input.toAccountId = value(form, "to");
+      if (cross) input.exchangeRate = value(form, "rate");
+    }
+    void action.run(
+      async () => {
+        const posted = unwrap(
+          entry
+            ? await window.ledgerApi.transactions.replace(entry.id, input)
+            : await window.ledgerApi.transactions.create(input),
+        );
+        if(referenceFile) unwrap(await window.ledgerApi.attachments.addSelected(workspace.id,posted.id,referenceFile.path));
+        else if (attachReference)
+          unwrap(
+            await window.ledgerApi.attachments.add(workspace.id, posted.id),
+          );
+      },
+      () => { onOpenChange(false); void onSaved?.(); },
+    );
+  };
+  return (
+    <Modal
+      open={open}
+      onOpenChange={onOpenChange}
+      title={entry ? "Edit transaction" : "Record transaction"}
+      description={
+        entry
+          ? "Editing posts an audited reversal and replacement."
+          : "Currency is derived from the selected account."
+      }
+    >
+      <form onSubmit={submit} className="form-grid">
+        <div className="field full">
+          <span>Type</span>
+          <div className="type-tabs">
+            {(["expense", "income", "transfer"] as const).map((item) => (
+              <button
+                type="button"
+                key={item}
+                className={type === item ? "active" : ""}
+                onClick={() => setType(item)}
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+        </div>
+        <Field label="Date">
+          <Input
+            type="date"
+            name="date"
+            defaultValue={entry?.date ?? today()}
+            required
+          />
+        </Field>
+        <div className="amount-control"><Field label="Amount">
+          <Input
+            name="amount"
+            value={amount}
+            onChange={(event) => {
+              const next = event.target.value;
+              if (/^[0-9+*/.\-()]*$/.test(next)) { setAmount(next); setAmountError(""); }
+            }}
+            onBlur={() => { const resolved=resolveAmount(amount); if(amount&&!resolved)setAmountError("Enter a valid calculation, for example 34 + 333."); else { setAmount(resolved); setAmountError(""); } }}
+            onKeyDown={(event)=>{if(event.key==='Enter'){event.preventDefault();setAmount((current)=>resolveAmount(current)||current)}}}
+            inputMode="decimal"
+            placeholder="0.00"
+            required
+          />
+          {amountError&&<small className="calculator-error" role="alert">{amountError}</small>}
+        </Field><CompactCalculatorPopover amount={amount} onApply={(resolved)=>{setAmount(resolved);setAmountError("");}}/></div>
+        <div className="calculator full">
+          <button type="button" className="calculator-toggle" onClick={()=>setCalculatorOpen(!calculatorOpen)}>Calculator {calculatorOpen?'Hide':'Show'}</button>
+          {calculatorOpen&&<div className="calc-display">{amount || "0"}</div>}
+          <div className="calc-grid">
+            {["7", "8", "9", "4", "5", "6", "1", "2", "3", ".", "0", "⌫"].map(
+              (key) => (
+                <button
+                  type="button"
+                  key={key}
+                  onClick={() =>
+                    setAmount((current) =>
+                      key === "⌫" ? current.slice(0, -1) : `${current}${key}`,
+                    )
+                  }
+                >
+                  {key}
+                </button>
+              ),
+            )}
+          </div>
+        </div>
+        <div className="calculator-operators">{['+','-','*','/','='].map((key)=><button type="button" key={key} onClick={()=>setAmount((current)=>key==='='?(resolveAmount(current)||current):`${current}${key}`)}>{key==='*'?'×':key==='/'?'÷':key}</button>)}</div>
+        {(type === "expense" || type === "transfer") && (
+          <OptionField
+            name="from"
+            label="From account"
+            items={active}
+            value={from}
+            onChange={setFrom}
+          />
+        )}{" "}
+        {(type === "income" || type === "transfer") && (
+          <OptionField
+            name="to"
+            label="To account"
+            items={active}
+            value={to}
+            onChange={setTo}
+          />
+        )}{" "}
+        {(type === "income" || type === "expense") && (
+          <CategoryField
+            name="category"
+            categories={categories.filter(
+              (c) => c.kind === type && !c.isArchived,
+            )}
+          />
+        )}{" "}
+        {cross && (
+          <Field
+            label={`Exchange rate (${source.currency} → ${destination.currency})`}
+          >
+            <Input name="rate" placeholder="1.00" required />
+          </Field>
+        )}
+        <div className="attachment-field"><Paperclip/><span>{referenceFile?.name||'No reference file selected'}</span><Button type="button" variant="secondary" onClick={()=>void window.ledgerApi.attachments.select().then((result)=>{if(!result.ok)setAttachmentError(result.error.message);else if(result.data){setReferenceFile(result.data);setAttachmentError('')}}).catch(()=>setAttachmentError('Unable to choose a file. Please try again.'))}>Choose file</Button>{attachmentError&&<small className="attachment-error" role="alert">{attachmentError}</small>}</div>
+        <Field label="Note">
+          <Input name="note" defaultValue={entry?.note ?? ""} />
+        </Field>
+        {action.error && <div className="form-error full">{action.error}</div>}
+        <div className="modal-actions full">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => onOpenChange(false)}
+          >
+            Cancel
+          </Button>
+          <Button disabled={action.busy}>
+            {entry ? "Save correction" : "Post transaction"}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+function OptionField({
+  name,
+  label,
+  items,
+  value: current,
+  onChange,
+}: {
+  name: string;
+  label: string;
+  items: FinancialAccount[];
+  value?: string;
+  onChange?(value: string): void;
+}) {
+  return (
+    <Field label={label}>
+      <Select
+        name={name}
+        required
+        value={current}
+        onChange={(event) => onChange?.(event.target.value)}
+      >
+        <option value="">Select…</option>
+        {items.map((item) => (
+          <option key={item.id} value={item.id}>
+            {item.name} · {item.currency}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  );
+}
+function CategoryField({
+  name,
+  categories,
+}: {
+  name: string;
+  categories: Category[];
+}) {
+  const [selected,setSelected]=useState<Category>(),[open,setOpen]=useState(false),[search,setSearch]=useState(''),visible=categories.filter((item)=>item.name.toLowerCase().includes(search.toLowerCase()));return <Field label="Category"><input type="hidden" name={name} value={selected?.id??''}/><Button type="button" variant="secondary" className="category-select-button" onClick={()=>setOpen(true)}>{selected?<><i style={{color:selected.color??undefined}}><IconVisual name={selected.icon}/></i>{selected.name}</>:'Select category…'}</Button><Modal open={open} onOpenChange={setOpen} title="Select category" description="Choose a matching income or expense category."><Input value={search} onChange={(event)=>setSearch(event.target.value)} placeholder="Search categories" autoFocus/><div className="category-picker-list">{visible.map((item)=><button type="button" key={item.id} aria-pressed={selected?.id===item.id} className={selected?.id===item.id?'selected':''} onClick={()=>{setSelected(item);setOpen(false)}}><i style={{color:item.color??undefined}}><IconVisual name={item.icon}/></i><span>{item.name}</span></button>)}</div></Modal></Field>;
+}
+const iconCatalog=['tags','wallet','bank','receipt-text','badge-dollar-sign','car-front','utensils','house','heart-pulse','graduation-cap','plane','shirt','smartphone','wrench','gift','briefcase-business','trending-up','circle-ellipsis','credit-card','banknote','coins','piggy-bank','chart-pie','chart-no-axes-combined','calculator','circle-percent','hand-coins','badge-indian-rupee','receipt-cent','chart-no-axes-column-increasing','shopping-cart','shopping-bag','shopping-basket','coffee','pizza','sandwich','salad','apple','ice-cream-cone','beer','wine','fuel','bus','train-front','bike','motorcycle','ship','sailboat','tram-front','map-pin','route','navigation','building-2','store','warehouse','key','calendar','clock','alarm-clock','calendar-days','clipboard-list','notebook-pen','sticky-note','book-open','bookmark','film','music','camera','gamepad-2','tv','microphone','headphones','dog','cat','paw-print','flower','tree-pine','sun','cloud-rain','umbrella','snowflake','dumbbell','trophy','medal','ticket','popcorn','party-popper','stethoscope','pill-bottle','ambulance','activity','lock','shield-check','fingerprint','eye','user-round','users-round','settings','sliders-horizontal','palette'] as const;
+const iconAliases:Record<string,string>={bank:'Landmark',wallet:'WalletCards','receipt-text':'ReceiptText','badge-dollar-sign':'BadgeDollarSign','car-front':'CarFront','heart-pulse':'HeartPulse','graduation-cap':'GraduationCap','briefcase-business':'BriefcaseBusiness','circle-ellipsis':'CircleEllipsis','chart-no-axes-combined':'ChartNoAxesCombined','chart-no-axes-column-increasing':'ChartNoAxesColumnIncreasing','circle-percent':'CirclePercent','hand-coins':'HandCoins','badge-indian-rupee':'BadgeIndianRupee','receipt-cent':'ReceiptCent','ice-cream-cone':'IceCreamCone','train-front':'TrainFront',motorcycle:'Motorbike',microphone:'Microchip',fingerprint:'FingerprintPattern','map-pin':'MapPin','building-2':'Building2','alarm-clock':'AlarmClock','calendar-days':'CalendarDays','clipboard-list':'ClipboardList','notebook-pen':'NotebookPen','sticky-note':'StickyNote','book-open':'BookOpen','gamepad-2':'Gamepad2','paw-print':'PawPrint','tree-pine':'TreePine','cloud-rain':'CloudRain','party-popper':'PartyPopper','pill-bottle':'PillBottle','shield-check':'ShieldCheck','user-round':'UserRound','users-round':'UsersRound','sliders-horizontal':'SlidersHorizontal'};
+const iconOptions=iconCatalog.map((key)=>[key,(icons as Record<string,typeof Tags>)[iconAliases[key]??key.replace(/(^|-)\w/g,(part)=>part.replace('-','').toUpperCase())]??Tags] as const);
+function IconPicker({name,defaultValue='tags'}:{name:string;defaultValue?:string}){const[selected,setSelected]=useState(defaultValue),[open,setOpen]=useState(false),[search,setSearch]=useState(''),Icon=iconOptions.find(([key])=>key===selected)?.[1]??Tags,visible=iconOptions.filter(([key])=>key.includes(search.toLowerCase()));return <Field label="Icon"><input type="hidden" name={name} value={selected}/><Button type="button" variant="secondary" className="select-icon-button" onClick={()=>setOpen(true)}><Icon aria-hidden="true"/> Select icon</Button><Modal open={open} onOpenChange={setOpen} title="Select an icon" description="Search and choose an icon for this record."><Input value={search} onChange={(event)=>setSearch(event.target.value)} placeholder="Search icons" autoFocus/><div className="icon-picker-grid">{visible.map(([key,OptionIcon])=><button type="button" key={key} aria-label={`Use ${key} icon`} aria-pressed={selected===key} className={selected===key?'selected':''} onClick={()=>{setSelected(key);setOpen(false)}}><OptionIcon/><span>{key.replace(/-/g,' ')}</span></button>)}</div></Modal></Field>}
+function IconVisual({name}:{name?:string|null}){const found=iconOptions.find(([key])=>key===name),Icon=found?.[1]??Tags;return <Icon aria-hidden="true"/>}
+
+const accountLabels: Record<AccountType, string> = {
+  cash: "Cash",
+  debit_card: "Debit card",
+  credit_card: "Credit card",
+  virtual: "Virtual",
+  investment: "Investment",
+  receivable: "Owes me / receivable",
+  payable: "I owe / payable",
+};
+const accountDefaultIcons:Record<AccountType,string>={cash:'badge-dollar-sign',debit_card:'credit-card',credit_card:'credit-card',virtual:'wallet',investment:'trending-up',receivable:'receipt-text',payable:'receipt-text'};
+function Accounts({
+  workspace,
+  onAdd,
+  onDetail,
+}: {
+  workspace: Workspace;
+  onAdd(): void;
+  onDetail(id: string): void;
+}) {
+  void workspace;
+  const accounts = useLedgerStore((s) => s.accounts),
+    action = useAction(),
+    [editing, setEditing] = useState<FinancialAccount>(),
+    [editOpen, setEditOpen] = useState(false),
+    netWorth=[...accounts.filter((account)=>!account.isArchived&&!account.excludeFromTotal).reduce((totals,account)=>{const current=totals.get(account.currency)??{currency:account.currency,assets:0,liabilities:0};if(account.type==='credit_card'||account.type==='payable')current.liabilities+=Number(account.balance);else current.assets+=Number(account.balance);totals.set(account.currency,current);return totals},new Map<string,{currency:string;assets:number;liabilities:number}>()).values()];
+  return (
+    <>
+      <PageHeader
+        eyebrow="FINANCIAL ACCOUNTS"
+        title="Accounts"
+        description="Every account has a fixed type and currency."
+        actions={
+          <Button onClick={onAdd}>
+            <Plus /> Add account
+          </Button>
+        }
+      />
+      <div className="net-worth-grid" aria-label="Included account totals">{netWorth.map((total)=><Card key={total.currency} className="net-worth-card"><span>Net worth · {total.currency}</span><strong><Money value={String(total.assets-total.liabilities)} currency={total.currency} tone="net"/></strong><small>Assets <Money value={String(total.assets)} currency={total.currency}/> · Liabilities <Money value={String(total.liabilities)} currency={total.currency}/></small></Card>)}</div>
+      <Card>
+        {accounts.length ? (
+          <div className="account-list">
+            {accounts.map((account) => (
+              <div
+                key={account.id}
+                className={account.isArchived ? "archived" : ""}
+              >
+                <button
+                  className="account-main"
+                  onClick={() => onDetail(account.id)}
+                >
+                  <span className="account-icon" style={account.color?{backgroundColor:account.color,color:'#fff'}:undefined}><IconVisual name={account.icon}/></span>
+                  <span>
+                    <strong>{account.name}</strong>
+                    <small>
+                      {accountLabels[account.type]} · {account.currency}
+                      {account.excludeFromTotal
+                        ? " · Excluded from overview"
+                        : ""}
+                    </small>
+                  </span>
+                </button>
+                <Money value={account.balance} currency={account.currency} />
+                <Badge>{account.isArchived ? "Archived" : "Active"}</Badge>
+                <ActionMenu>
+                  <ActionItem
+                    onSelect={() => {
+                      setEditing(account);
+                      setEditOpen(true);
+                    }}
+                  >
+                    Edit
+                  </ActionItem>
+                  <ActionItem
+                    onSelect={() =>
+                      void action.run(async () => {
+                        unwrap(
+                          await window.ledgerApi.accounts.archive(
+                            account.id,
+                            !account.isArchived,
+                          ),
+                        );
+                      })
+                    }
+                  >
+                    {account.isArchived ? "Restore" : "Archive"}
+                  </ActionItem>
+                  <ActionItem
+                    danger
+                    onSelect={() => {
+                      if (confirm("Permanently delete this unused account?"))
+                        void action.run(async () => {
+                          unwrap(
+                            await window.ledgerApi.accounts.delete(account.id),
+                          );
+                        });
+                    }}
+                  >
+                    Delete
+                  </ActionItem>
+                </ActionMenu>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <Empty
+            title="No financial accounts"
+            text="Create an account beside the workspace selector or from this page."
+          />
+        )}
+      </Card>
+      {editing && (
+        <AccountEditModal
+          open={editOpen}
+          onOpenChange={setEditOpen}
+          account={editing}
+        />
+      )}
+    </>
+  );
+}
+function AccountModal({
+  open,
+  onOpenChange,
+  workspace,
+}: {
+  open: boolean;
+  onOpenChange(value: boolean): void;
+  workspace: Workspace;
+}) {
+  const [accountType,setAccountType]=useState<AccountType>('cash'),action = useAction(),
+    submit = (event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      void action.run(
+        async () => {
+          unwrap(
+            await window.ledgerApi.accounts.create({
+              workspaceId: workspace.id,
+              name: value(form, "name"),
+              type: value(form, "type") as AccountType,
+              currency: value(form, "currency"),
+              openingAmount: value(form, "opening"),
+              icon: value(form, "icon"),
+              color: value(form, "color"),
+              note: value(form, "note"),
+              excludeFromTotal: form.get("exclude") === "on",
+            }),
+          );
+        },
+        () => onOpenChange(false),
+      );
+    };
+  return (
+    <Modal
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Create account"
+      description="Account type and currency cannot be changed later."
+    >
+      <form onSubmit={submit} className="form-grid">
+        <Field label="Name">
+          <Input name="name" required autoFocus />
+        </Field>
+        <Field label="Type">
+          <Select name="type" value={accountType} onChange={(event)=>setAccountType(event.target.value as AccountType)}>
+            {Object.entries(accountLabels).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Currency">
+          <CurrencySelect name="currency" defaultValue={workspace.currency} />
+        </Field>
+        <Field label="Opening amount">
+          <Input name="opening" placeholder="0" inputMode="decimal" />
+        </Field>
+        <IconPicker key={accountType} name="icon" defaultValue={accountDefaultIcons[accountType]} />
+        <Field label="Color">
+          <Input name="color" type="color" defaultValue="#0c66e4" />
+        </Field>
+        <Field label="Note">
+          <Input name="note" placeholder="Optional note" />
+        </Field>
+        <label className="checkbox">
+          <input name="exclude" type="checkbox" /> Exclude from overview total
+        </label>
+        {action.error && <div className="form-error full">{action.error}</div>}
+        <div className="modal-actions full">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => onOpenChange(false)}
+          >
+            Cancel
+          </Button>
+          <Button disabled={action.busy}>Create account</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+function AccountEditModal({
+  open,
+  onOpenChange,
+  account,
+  onSaved,
+}: {
+  open: boolean;
+  onOpenChange(value: boolean): void;
+  account: FinancialAccount;
+  onSaved?(): void | Promise<void>;
+}) {
+  const action = useAction(),
+    submit = (event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      void action.run(
+        async () => {
+          unwrap(
+            await window.ledgerApi.accounts.update(account.id, {
+              name: value(form, "name"),
+              note: value(form, "note"),
+              icon: value(form, "icon"),
+              color: value(form, "color"),
+              excludeFromTotal: form.get("exclude") === "on",
+            }),
+          );
+        },
+        () => { onOpenChange(false); void onSaved?.(); },
+      );
+    };
+  return (
+    <Modal open={open} onOpenChange={onOpenChange} title="Edit account">
+      <form onSubmit={submit} className="form-grid">
+        <Field label="Name">
+          <Input name="name" defaultValue={account.name} required />
+        </Field>
+        <Field label="Type and currency">
+          <div className="static-field">
+            {accountLabels[account.type]} · {account.currency}
+          </div>
+        </Field>
+        <IconPicker name="icon" defaultValue={account.icon ?? "wallet"} />
+        <Field label="Color">
+          <Input
+            name="color"
+            type="color"
+            defaultValue={account.color ?? "#0c66e4"}
+          />
+        </Field>
+        <Field label="Note">
+          <Input name="note" defaultValue={account.note ?? ""} />
+        </Field>
+        <label className="checkbox">
+          <input
+            name="exclude"
+            type="checkbox"
+            defaultChecked={account.excludeFromTotal}
+          />{" "}
+          Exclude from overview total
+        </label>
+        {action.error && <div className="form-error full">{action.error}</div>}
+        <Button className="full">Save changes</Button>
+      </form>
+    </Modal>
+  );
+}
+function BalanceAdjustmentModal({open,onOpenChange,account}:{open:boolean;onOpenChange(value:boolean):void;account:FinancialAccount}){const action=useAction(),submit=(event:FormEvent<HTMLFormElement>)=>{event.preventDefault();const form=new FormData(event.currentTarget);void action.run(async()=>{unwrap(await window.ledgerApi.accounts.adjustBalance(account.id,{date:value(form,'date'),desiredBalance:value(form,'balance'),note:value(form,'note')}))},()=>onOpenChange(false))};return <Modal open={open} onOpenChange={onOpenChange} title="Adjust account balance" description={`Current balance: ${new Intl.NumberFormat('en-LK',{style:'currency',currency:account.currency}).format(Number(account.balance))}. This posts an audited adjustment.`}><form className="form-grid" onSubmit={submit}><Field label="Date"><Input name="date" type="date" defaultValue={today()} required/></Field><Field label="Desired current balance"><Input name="balance" defaultValue={account.balance} inputMode="decimal" required/></Field><Field label="Note"><Input name="note" placeholder="Reason for this adjustment"/></Field>{action.error&&<div className="form-error full" role="alert">{action.error}</div>}<div className="modal-actions full"><Button type="button" variant="secondary" onClick={()=>onOpenChange(false)}>Cancel</Button><Button disabled={action.busy}>Post adjustment</Button></div></form></Modal>}
+export { BalanceAdjustmentModal };
+
+function RefreshingBalanceAdjustmentModal({open,onOpenChange,account,onSaved}:{open:boolean;onOpenChange(value:boolean):void;account:FinancialAccount;onSaved():void|Promise<void>}) {
+  const action=useAction();
+  const submit=(event:FormEvent<HTMLFormElement>)=>{
+    event.preventDefault();
+    const form=new FormData(event.currentTarget);
+    void action.run(async()=>{unwrap(await window.ledgerApi.accounts.adjustBalance(account.id,{date:value(form,"date"),desiredBalance:value(form,"balance"),note:value(form,"note")}));},()=>{onOpenChange(false);void onSaved();});
+  };
+  return <Modal open={open} onOpenChange={onOpenChange} title="Adjust account balance" description={`Current balance: ${new Intl.NumberFormat("en-LK",{style:"currency",currency:account.currency}).format(Number(account.balance))}. This posts an audited adjustment.`}>
+    <form className="form-grid" onSubmit={submit}><Field label="Date"><Input name="date" type="date" defaultValue={today()} required/></Field><Field label="Desired current balance"><Input name="balance" defaultValue={account.balance} inputMode="decimal" required/></Field><Field label="Note"><Input name="note" placeholder="Reason for this adjustment"/></Field>{action.error&&<div className="form-error full" role="alert">{action.error}</div>}<div className="modal-actions full"><Button type="button" variant="secondary" onClick={()=>onOpenChange(false)}>Cancel</Button><Button disabled={action.busy}>Post adjustment</Button></div></form>
+  </Modal>;
+}
+
+function AccountDetails({
+  accountId,
+  onBack,
+  workspace,
+}: {
+  accountId: string;
+  onBack(): void;
+  workspace: Workspace;
+}) {
+  const [detail, setDetail] = useState<AccountDetail>(),
+    [error, setError] = useState(""),
+    [edit, setEdit] = useState<JournalEntry>(),
+    [open, setOpen] = useState(false),
+    [accountEditOpen,setAccountEditOpen]=useState(false),
+    [adjustOpen,setAdjustOpen]=useState(false),
+    [search,setSearch]=useState(""),
+    [typeFilter,setTypeFilter]=useState<"all"|"income"|"expense"|"transfer"|"adjustment">("all"),
+    [dateFilter,setDateFilter]=useState<"this-month"|"last-month"|"all-time">("all-time"),
+    { accounts, categories } = useLedgerStore();
+  const loadDetail=useCallback(async()=>{
+    setError("");
+    const result=await window.ledgerApi.accounts.detail(accountId);
+    if (result.ok) setDetail(result.data);
+    else setError(result.error.message);
+  },[accountId]);
+  useEffect(() => {
+    void loadDetail();
+  }, [loadDetail]);
+  if (error) return <div className="form-error">{error}</div>;
+  if (!detail)
+    return <Empty title="Loading account" text="Preparing running balances…" />;
+  const visibleTransactions=detail.transactions.filter((transaction)=>{
+    const matchesType=typeFilter==='all'||transaction.type===typeFilter;
+    const query=search.trim().toLowerCase();
+    const matchesSearch=!query||`${transaction.description} ${transaction.note??""} ${transaction.reference??""}`.toLowerCase().includes(query);
+    const range=dateFilter==='all-time'?undefined:dateFilter==='this-month'?{from:monthStart(),to:today()}:transactionPeriod('last-month');
+    return matchesType&&matchesSearch&&(!range||(transaction.date>=range.from&&transaction.date<=range.to));
+  });
+  return (
+    <>
+      <PageHeader
+        eyebrow="ACCOUNT DETAIL"
+        title={detail.account.name}
+        description={`${accountLabels[detail.account.type]} · ${detail.account.currency}`}
+        actions={
+          <>
+            <Button variant="secondary" onClick={onBack}>
+              <ArrowLeft /> Accounts
+            </Button>
+            <Button variant="secondary" aria-label="Edit account" onClick={()=>setAccountEditOpen(true)}><Pencil/> Edit account</Button>
+            <Button variant="secondary" onClick={()=>setAdjustOpen(true)}><SlidersHorizontal/> Adjust balance</Button>
+            <Button
+              onClick={() => {
+                setEdit(undefined);
+                setOpen(true);
+              }}
+            >
+              <Plus /> Add record
+            </Button>
+          </>
+        }
+      />
+      <div className="metric-grid">
+        <Card className="metric">
+          <span>Current balance</span>
+          <strong>
+            <Money
+              value={detail.account.balance}
+              currency={detail.account.currency}
+            />
+          </strong>
+        </Card>
+        <Card className="metric">
+          <span>Transactions</span>
+          <strong>{detail.transactions.length}</strong>
+        </Card>
+      </div>
+      <Card>
+        <div className="account-activity-toolbar">
+          <div className="search"><Search aria-hidden="true"/><Input value={search} onChange={(event)=>setSearch(event.target.value)} placeholder="Search account activity" aria-label="Search account activity"/></div>
+          <div className="filter-pills" role="group" aria-label="Transaction type">{([['all','All'],['income','Income'],['expense','Expense'],['transfer','Transfer'],['adjustment','Adjustment']] as const).map(([key,label])=><Button key={key} type="button" variant={typeFilter===key?'primary':'secondary'} aria-pressed={typeFilter===key} onClick={()=>setTypeFilter(key)}>{label}</Button>)}</div>
+          <div className="filter-pills" role="group" aria-label="Transaction date range">{([['this-month','This month'],['last-month','Last month'],['all-time','All time']] as const).map(([key,label])=><Button key={key} type="button" variant={dateFilter===key?'primary':'secondary'} aria-pressed={dateFilter===key} onClick={()=>setDateFilter(key)}>{label}</Button>)}</div>
+        </div>
+        {visibleTransactions.length ? (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Description</th>
+                  <th>Amount</th>
+                  <th>Running balance</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {visibleTransactions.map((transaction,index) => (<>
+                  {transaction.date!==visibleTransactions[index-1]?.date&&<tr className="account-date-group"><td colSpan={5}>{new Date(`${transaction.date}T12:00:00`).toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</td></tr>}
+                  <tr key={transaction.id}>
+                    <td>{transaction.date}</td>
+                    <td>
+                      <strong>{transaction.description}</strong>
+                      <small>{transaction.type==='adjustment'?'Balance adjustment':transaction.type}</small>
+                    </td>
+                    <td>
+                      <Money
+                        value={transaction.amount}
+                        currency={transaction.currency}
+                      />
+                    </td>
+                    <td>
+                      <Money
+                        value={transaction.runningBalance}
+                        currency={detail.account.currency}
+                      />
+                    </td>
+                    <td>{transaction.type!=='adjustment'&&<ActionMenu>
+                        <ActionItem
+                          onSelect={() => {
+                            setEdit(transaction);
+                            setOpen(true);
+                          }}
+                        >
+                          Edit transaction
+                        </ActionItem>
+                      </ActionMenu>}</td>
+                  </tr></>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <Empty
+            title="No matching activity"
+            text="Change the search, type, or date filters to see more account transactions."
+          />
+        )}
+      </Card>
+      <TransactionModal
+        open={open}
+        onOpenChange={setOpen}
+        workspace={workspace}
+        accounts={accounts}
+        categories={categories}
+        entry={edit}
+        defaultAccountId={detail.account.id}
+        onSaved={loadDetail}
+      />
+      <AccountEditModal open={accountEditOpen} onOpenChange={setAccountEditOpen} account={detail.account} onSaved={loadDetail}/>
+      <RefreshingBalanceAdjustmentModal open={adjustOpen} onOpenChange={setAdjustOpen} account={detail.account} onSaved={loadDetail}/>
+    </>
+  );
+}
+
+function Categories({ workspace }: { workspace: Workspace }) {
+  const categories = useLedgerStore((s) => s.categories),
+    [open, setOpen] = useState(false),
+    [editing, setEditing] = useState<Category>(),
+    action = useAction();
+  const show = (category?: Category) => {
+    setEditing(category);
+    setOpen(true);
+  };
+  return (
+    <>
+      <PageHeader
+        eyebrow="CLASSIFICATION"
+        title="Categories"
+        description="Customize how income and expenses are organized."
+        actions={
+          <Button onClick={() => show()}>
+            <Plus /> Add category
+          </Button>
+        }
+      />
+      <div className="two-column">
+        {(["income", "expense"] as CategoryKind[]).map((kind) => (
+          <Card key={kind}>
+            <div className="card-title">
+              <div>
+                <span>{kind.toUpperCase()}</span>
+                <h2>
+                  {kind === "income"
+                    ? "Income categories"
+                    : "Expense categories"}
+                </h2>
+              </div>
+              <Badge>{categories.filter((c) => c.kind === kind).length}</Badge>
+            </div>
+            <div className="category-list">
+              {categories
+                .filter((c) => c.kind === kind)
+                .map((category) => (
+                  <div
+                    key={category.id}
+                    className={category.isArchived ? "archived" : ""}
+                  >
+                    <i style={{ background: category.color ?? "#0c66e4" }}>
+                      <IconVisual name={category.icon}/>
+                    </i>
+                    <span>
+                      <strong>{category.name}</strong>
+                      <small>
+                        {category.isArchived
+                          ? "Archived"
+                          : "Available for new transactions"}
+                      </small>
+                    </span>
+                    <ActionMenu>
+                      <ActionItem onSelect={() => show(category)}>
+                        Edit
+                      </ActionItem>
+                      <ActionItem
+                        onSelect={() =>
+                          void action.run(async () => {
+                            unwrap(
+                              await window.ledgerApi.categories.archive(
+                                category.id,
+                                !category.isArchived,
+                              ),
+                            );
+                          })
+                        }
+                      >
+                        {category.isArchived ? "Restore" : "Archive"}
+                      </ActionItem>
+                      <ActionItem
+                        danger
+                        onSelect={() => {
+                          if (
+                            confirm("Permanently delete this unused category?")
+                          )
+                            void action.run(async () => {
+                              unwrap(
+                                await window.ledgerApi.categories.delete(
+                                  category.id,
+                                ),
+                              );
+                            });
+                        }}
+                      >
+                        Delete
+                      </ActionItem>
+                    </ActionMenu>
+                  </div>
+                ))}
+            </div>
+          </Card>
+        ))}
+      </div>
+      <CategoryModal
+        open={open}
+        onOpenChange={setOpen}
+        workspace={workspace}
+        category={editing}
+      />
+    </>
+  );
+}
+function CategoryModal({
+  open,
+  onOpenChange,
+  workspace,
+  category,
+}: {
+  open: boolean;
+  onOpenChange(value: boolean): void;
+  workspace: Workspace;
+  category?: Category;
+}) {
+  const action = useAction(),
+    submit = (event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      void action.run(
+        async () => {
+          if (category)
+            unwrap(
+              await window.ledgerApi.categories.update(category.id, {
+                name: value(form, "name"),
+                icon: value(form, "icon"),
+                color: value(form, "color"),
+              }),
+            );
+          else
+            unwrap(
+              await window.ledgerApi.categories.create({
+                workspaceId: workspace.id,
+                name: value(form, "name"),
+                kind: value(form, "kind") as CategoryKind,
+                icon: value(form, "icon"),
+                color: value(form, "color"),
+              }),
+            );
+        },
+        () => onOpenChange(false),
+      );
+    };
+  return (
+    <Modal
+      open={open}
+      onOpenChange={onOpenChange}
+      title={category ? "Edit category" : "Create category"}
+    >
+      <form onSubmit={submit} className="form-grid">
+        <Field label="Name">
+          <Input name="name" defaultValue={category?.name} required />
+        </Field>
+        <Field label="Classification">
+          {category ? (
+            <div className="static-field">{category.kind}</div>
+          ) : (
+            <Select name="kind">
+              <option value="expense">Expense</option>
+              <option value="income">Income</option>
+            </Select>
+          )}
+        </Field>
+        <IconPicker name="icon" defaultValue={category?.icon ?? "tags"} />
+        <Field label="Color">
+          <Input
+            name="color"
+            type="color"
+            defaultValue={category?.color ?? "#0c66e4"}
+          />
+        </Field>
+        {action.error && <div className="form-error full">{action.error}</div>}
+        <Button className="full">
+          {category ? "Save changes" : "Create category"}
+        </Button>
+      </form>
+    </Modal>
+  );
+}
+
+function Documents({ workspace }: { workspace: Workspace }) {
+  const { documents, contacts, categories, taxes, accounts } = useLedgerStore(),
+    [open, setOpen] = useState(false),
+    [kind, setKind] = useState<"invoice" | "bill">("invoice"),
+    action = useAction(),
+    pay = async (documentId: string) => {
+      const account = accounts.find((item) => !item.isArchived);
+      if (!account) throw new Error("Create a financial account first");
+      unwrap(
+        await window.ledgerApi.documents.pay(documentId, account.id, today()),
+      );
+    };
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    void action.run(
+      async () => {
+        unwrap(
+          await window.ledgerApi.documents.create({
+            workspaceId: workspace.id,
+            kind,
+            contactId: value(form, "contact"),
+            issueDate: value(form, "issue"),
+            dueDate: value(form, "due"),
+            currency: value(form, "currency"),
+            note: value(form, "note"),
+            lines: [
+              {
+                description: value(form, "description"),
+                categoryId: value(form, "category"),
+                quantity: value(form, "quantity"),
+                unitPrice: value(form, "price"),
+                taxRateId: value(form, "tax") || null,
+              },
+            ],
+          }),
+        );
+      },
+      () => setOpen(false),
+    );
+  };
+  return (
+    <>
+      <PageHeader
+        eyebrow="RECEIVABLES & PAYABLES"
+        title="Invoices & bills"
+        description="Posted documents flow into accrual reports."
+        actions={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setKind("bill");
+                setOpen(true);
+              }}
+            >
+              New bill
+            </Button>
+            <Button
+              onClick={() => {
+                setKind("invoice");
+                setOpen(true);
+              }}
+            >
+              New invoice
+            </Button>
+          </>
+        }
+      />
+      <Card>
+        {documents.length ? (
+          <div className="simple-list">
+            {documents.map((document) => (
+              <div key={document.id}>
+                <span>
+                  <strong>
+                    {document.number} · {document.contactName}
+                  </strong>
+                  <small>
+                    {document.issueDate} · due {document.dueDate}
+                  </small>
+                </span>
+                <Money value={document.total} currency={document.currency} />
+                <Badge>{document.status}</Badge>
+                {document.status !== "paid" && (
+                  <Button
+                    variant="ghost"
+                    onClick={() => void action.run(() => pay(document.id))}
+                  >
+                    Mark paid
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <Empty title="No documents" text="Create an invoice or bill." />
+        )}
+      </Card>
+      <Modal
+        open={open}
+        onOpenChange={setOpen}
+        title={kind === "invoice" ? "Post invoice" : "Post bill"}
+      >
+        <form onSubmit={submit} className="form-grid">
+          <Field label="Contact">
+            <Select name="contact" required>
+              <option value="">Select…</option>
+              {contacts.map((contact) => (
+                <option key={contact.id} value={contact.id}>
+                  {contact.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <CurrencySelectField
+            name="currency"
+            defaultValue={workspace.currency}
+          />
+          <Field label="Issue date">
+            <Input name="issue" type="date" defaultValue={today()} required />
+          </Field>
+          <Field label="Due date">
+            <Input name="due" type="date" defaultValue={today()} required />
+          </Field>
+          <Field label="Description">
+            <Input name="description" required />
+          </Field>
+          <CategoryField
+            name="category"
+            categories={categories.filter(
+              (c) =>
+                c.kind === (kind === "invoice" ? "income" : "expense") &&
+                !c.isArchived,
+            )}
+          />
+          <Field label="Quantity">
+            <Input name="quantity" defaultValue="1" required />
+          </Field>
+          <Field label="Unit price">
+            <Input name="price" required />
+          </Field>
+          <Field label="Tax">
+            <Select name="tax">
+              <option value="">No tax</option>
+              {taxes.map((tax) => (
+                <option key={tax.id} value={tax.id}>
+                  {tax.name} · {tax.rate}%
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Note">
+            <Input name="note" />
+          </Field>
+          {action.error && (
+            <div className="form-error full">{action.error}</div>
+          )}
+          <Button className="full">Post {kind}</Button>
+        </form>
+      </Modal>
+    </>
+  );
+}
+function Contacts({ workspace }: { workspace: Workspace }) {
+  const { contacts, taxes } = useLedgerStore(),
+    [contactOpen, setContactOpen] = useState(false),
+    [taxOpen, setTaxOpen] = useState(false),
+    action = useAction();
+  const addContact = (event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      void action.run(
+        async () => {
+          unwrap(
+            await window.ledgerApi.contacts.create({
+              workspaceId: workspace.id,
+              name: value(form, "name"),
+              type: value(form, "type") as "customer" | "vendor" | "both",
+              email: value(form, "email"),
+              phone: value(form, "phone"),
+              address: value(form, "address"),
+            }),
+          );
+        },
+        () => setContactOpen(false),
+      );
+    },
+    addTax = (event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      void action.run(
+        async () => {
+          unwrap(
+            await window.ledgerApi.taxes.create({
+              workspaceId: workspace.id,
+              name: value(form, "name"),
+              rate: value(form, "rate"),
+              mode: value(form, "mode") as "inclusive" | "exclusive",
+            }),
+          );
+        },
+        () => setTaxOpen(false),
+      );
+    };
+  return (
+    <>
+      <PageHeader
+        eyebrow="MASTER DATA"
+        title="Contacts & taxes"
+        description="Reusable contacts and tax rules."
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => setTaxOpen(true)}>
+              Add tax
+            </Button>
+            <Button onClick={() => setContactOpen(true)}>Add contact</Button>
+          </>
+        }
+      />
+      <div className="two-column">
+        <Card>
+          <h2>Contacts</h2>
+          <div className="simple-list">
+            {contacts.map((contact) => (
+              <div key={contact.id}>
+                <span>
+                  <strong>{contact.name}</strong>
+                  <small>{contact.type}</small>
+                </span>
+              </div>
+            ))}
+          </div>
+        </Card>
+        <Card>
+          <h2>Tax rates</h2>
+          <div className="simple-list">
+            {taxes.map((tax) => (
+              <div key={tax.id}>
+                <span>
+                  <strong>{tax.name}</strong>
+                  <small>{tax.mode}</small>
+                </span>
+                <Badge>{tax.rate}%</Badge>
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+      <Modal
+        open={contactOpen}
+        onOpenChange={setContactOpen}
+        title="Add contact"
+      >
+        <form onSubmit={addContact} className="form-grid">
+          <Field label="Name">
+            <Input name="name" required />
+          </Field>
+          <Field label="Type">
+            <Select name="type">
+              <option value="customer">Customer</option>
+              <option value="vendor">Vendor</option>
+              <option value="both">Both</option>
+            </Select>
+          </Field>
+          <Field label="Email">
+            <Input name="email" type="email" />
+          </Field>
+          <Field label="Phone">
+            <Input name="phone" />
+          </Field>
+          <Field label="Address">
+            <Input name="address" />
+          </Field>
+          <Button className="full">Create contact</Button>
+        </form>
+      </Modal>
+      <Modal open={taxOpen} onOpenChange={setTaxOpen} title="Add tax rate">
+        <form onSubmit={addTax} className="form-grid">
+          <Field label="Name">
+            <Input name="name" required />
+          </Field>
+          <Field label="Rate %">
+            <Input name="rate" required />
+          </Field>
+          <Field label="Calculation">
+            <Select name="mode">
+              <option value="exclusive">Exclusive</option>
+              <option value="inclusive">Inclusive</option>
+            </Select>
+          </Field>
+          <Button className="full">Create tax</Button>
+        </form>
+      </Modal>
+    </>
+  );
+}
+function Recurring({ workspace }: { workspace: Workspace }) {
+  const { rules, occurrences, accounts, categories } = useLedgerStore(),
+    [open, setOpen] = useState(false),
+    action = useAction(),
+    submit = (event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      void action.run(
+        async () => {
+          unwrap(
+            await window.ledgerApi.recurring.create({
+              workspaceId: workspace.id,
+              name: value(form, "name"),
+              frequency: value(form, "frequency") as
+                | "daily"
+                | "weekly"
+                | "monthly"
+                | "yearly",
+              interval: Number(value(form, "interval")),
+              nextDueDate: value(form, "date"),
+              template: {
+                workspaceId: workspace.id,
+                date: value(form, "date"),
+                type: "expense",
+                amount: value(form, "amount"),
+                fromAccountId: value(form, "from"),
+                categoryId: value(form, "category"),
+                note: value(form, "name"),
+              },
+            }),
+          );
+        },
+        () => setOpen(false),
+      );
+    };
+  return (
+    <>
+      <PageHeader
+        eyebrow="SCHEDULED WORK"
+        title="Recurring entries"
+        description="Due entries wait for review."
+        actions={<Button onClick={() => setOpen(true)}>New rule</Button>}
+      />
+      <div className="two-column">
+        <Card>
+          <h2>Pending occurrences</h2>
+          <div className="simple-list">
+            {occurrences
+              .filter((item) => item.status === "pending")
+              .map((item) => (
+                <div key={item.id}>
+                  <span>
+                    <strong>{item.ruleName}</strong>
+                    <small>Due {item.dueDate}</small>
+                  </span>
+                  <Button
+                    variant="ghost"
+                    onClick={() =>
+                      void action.run(async () => {
+                        unwrap(await window.ledgerApi.recurring.skip(item.id));
+                      })
+                    }
+                  >
+                    Skip
+                  </Button>
+                  <Button
+                    onClick={() =>
+                      void action.run(async () => {
+                        unwrap(await window.ledgerApi.recurring.post(item.id));
+                      })
+                    }
+                  >
+                    Post
+                  </Button>
+                </div>
+              ))}
+          </div>
+        </Card>
+        <Card>
+          <h2>Rules</h2>
+          <div className="simple-list">
+            {rules.map((rule) => (
+              <div key={rule.id}>
+                <span>
+                  <strong>{rule.name}</strong>
+                  <small>
+                    Every {rule.interval} {rule.frequency}
+                  </small>
+                </span>
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+      <Modal
+        open={open}
+        onOpenChange={setOpen}
+        title="Create recurring expense"
+      >
+        <form onSubmit={submit} className="form-grid">
+          <Field label="Rule name">
+            <Input name="name" required />
+          </Field>
+          <Field label="First due date">
+            <Input name="date" type="date" defaultValue={today()} required />
+          </Field>
+          <Field label="Frequency">
+            <Select name="frequency">
+              <option value="monthly">Monthly</option>
+              <option value="weekly">Weekly</option>
+              <option value="yearly">Yearly</option>
+              <option value="daily">Daily</option>
+            </Select>
+          </Field>
+          <Field label="Every">
+            <Input name="interval" type="number" min="1" defaultValue="1" />
+          </Field>
+          <Field label="Amount">
+            <Input name="amount" required />
+          </Field>
+          <OptionField
+            name="from"
+            label="Pay from"
+            items={accounts.filter((a) => !a.isArchived)}
+          />
+          <CategoryField
+            name="category"
+            categories={categories.filter(
+              (c) => c.kind === "expense" && !c.isArchived,
+            )}
+          />
+          <Button className="full">Create rule</Button>
+        </form>
+      </Modal>
+    </>
+  );
+}
+function Budgets({ workspace }: { workspace: Workspace }) {
+  const { budgets, categories } = useLedgerStore(),
+    [open, setOpen] = useState(false),
+    action = useAction(),
+    submit = (event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      void action.run(
+        async () => {
+          unwrap(
+            await window.ledgerApi.budgets.upsert({
+              workspaceId: workspace.id,
+              categoryId: value(form, "category"),
+              period: value(form, "period") as
+                | "monthly"
+                | "quarterly"
+                | "yearly",
+              startDate: value(form, "date"),
+              plannedAmount: value(form, "amount"),
+              currency: value(form, "currency"),
+            }),
+          );
+        },
+        () => setOpen(false),
+      );
+    };
+  return (
+    <>
+      <PageHeader
+        eyebrow="PLANNING"
+        title="Budgets"
+        description="Compare planned amounts with actual category activity."
+        actions={<Button onClick={() => setOpen(true)}>Set budget</Button>}
+      />
+      <Card>
+        <div className="budget-bars">
+          {budgets.map((budget) => (
+            <BudgetBar key={budget.id} budget={budget} />
+          ))}
+        </div>
+        {!budgets.length && (
+          <Empty
+            title="No budgets"
+            text="Set a target for an income or expense category."
+          />
+        )}
+      </Card>
+      <Modal open={open} onOpenChange={setOpen} title="Set budget">
+        <form onSubmit={submit} className="form-grid">
+          <CategoryField
+            name="category"
+            categories={categories.filter((c) => !c.isArchived)}
+          />
+          <Field label="Period">
+            <Select name="period">
+              <option value="monthly">Monthly</option>
+              <option value="quarterly">Quarterly</option>
+              <option value="yearly">Yearly</option>
+            </Select>
+          </Field>
+          <Field label="Start date">
+            <Input name="date" type="date" defaultValue={monthStart()} />
+          </Field>
+          <CurrencySelectField
+            name="currency"
+            defaultValue={workspace.currency}
+          />
+          <Field label="Planned amount">
+            <Input name="amount" required />
+          </Field>
+          <Button className="full">Save budget</Button>
+        </form>
+      </Modal>
+    </>
+  );
+}
+function BudgetBar({
+  budget,
+}: {
+  budget: {
+    categoryName: string;
+    actualAmount: string;
+    plannedAmount: string;
+    currency: string;
+    period: string;
+  };
+}) {
+  const percent = Math.min(
+    100,
+    (Number(budget.actualAmount) /
+      Math.max(Number(budget.plannedAmount), 0.0001)) *
+      100,
+  );
+  return (
+    <div className="budget-row">
+      <div>
+        <span>
+          <strong>{budget.categoryName}</strong>
+          <small>{budget.period}</small>
+        </span>
+        <span>
+          <Money value={budget.actualAmount} currency={budget.currency} /> of{" "}
+          <Money value={budget.plannedAmount} currency={budget.currency} />
+        </span>
+      </div>
+      <div className="progress">
+        <span style={{ width: `${percent}%` }} />
+      </div>
+    </div>
+  );
+}
+function Reports({ workspace }: { workspace: Workspace }) {
+  const [type, setType] = useState("profit-loss"),
+    [from, setFrom] = useState(monthStart()),
+    [to, setTo] = useState(today()),
+    [report, setReport] = useState<ReportResult>(),
+    [error, setError] = useState("");
+  const generate = useCallback(async () => {
+    const result = await window.ledgerApi.reports.generate(
+      workspace.id,
+      type,
+      from,
+      to,
+    );
+    if (result.ok) {
+      setReport(result.data);
+      setError("");
+    } else setError(result.error.message);
+  }, [workspace.id, type, from, to]);
+  useEffect(() => {
+    void generate();
+  }, [generate]);
+  return (
+    <>
+      <PageHeader
+        eyebrow="FINANCIAL STATEMENTS"
+        title="Reports"
+        description="Reports remain separated by currency."
+        actions={<Button onClick={() => void generate()}>Run report</Button>}
+      />
+      <Card>
+        <div className="report-filters">
+          <Field label="Report">
+            <Select
+              value={type}
+              onChange={(event) => setType(event.target.value)}
+            >
+              <option value="profit-loss">Profit & loss</option>
+              <option value="balance-sheet">Balance sheet</option>
+              <option value="cash-flow">Cash flow</option>
+              <option value="net-worth">Net worth</option>
+              <option value="category">Category breakdown</option>
+              <option value="debt">Debt progress</option>
+            </Select>
+          </Field>
+          <Field label="From">
+            <Input
+              type="date"
+              value={from}
+              onChange={(event) => setFrom(event.target.value)}
+            />
+          </Field>
+          <Field label="To">
+            <Input
+              type="date"
+              value={to}
+              onChange={(event) => setTo(event.target.value)}
+            />
+          </Field>
+          {(["csv", "xlsx", "pdf"] as const).map((format) => (
+            <Button
+              key={format}
+              variant="secondary"
+              onClick={() =>
+                void window.ledgerApi.reports.export(
+                  workspace.id,
+                  type,
+                  from,
+                  to,
+                  format,
+                )
+              }
+            >
+              {format.toUpperCase()}
+            </Button>
+          ))}
+        </div>
+        {error && <div className="form-error">{error}</div>}
+        {report ? (
+          <div className="report">
+            <h2>{report.title}</h2>
+            {report.sections.map((section) => (
+              <section className="report-section" key={section.currency}>
+                <h3>{section.currency}</h3>
+                {section.rows.map((item) => (
+                  <div key={item.id}>
+                    <span>{item.name}</span>
+                    <Money value={item.amount} currency={section.currency} />
+                  </div>
+                ))}
+                <div className="report-total">
+                  <strong>Total</strong>
+                  <Money value={section.total} currency={section.currency} />
+                </div>
+              </section>
+            ))}
+          </div>
+        ) : (
+          <Empty
+            title="No report activity"
+            text="Choose a date range and run a report."
+          />
+        )}
+      </Card>
+    </>
+  );
+}
+function Audit() {
+  const audit = useLedgerStore((s) => s.audit);
+  return (
+    <>
+      <PageHeader
+        eyebrow="TRACEABILITY"
+        title="Audit history"
+        description="A permanent trail of ledger changes."
+      />
+      <Card>
+        {audit.length ? (
+          <div className="timeline">
+            {audit.map((event) => (
+              <div key={event.id}>
+                <i />
+                <span>
+                  <strong>{event.action.replace(/_/g, " ")}</strong>
+                  <small>
+                    {event.entityType} · {event.entityId.slice(0, 8)}
+                  </small>
+                  {event.note && <p>{event.note}</p>}
+                </span>
+                <time>{new Date(event.createdAt).toLocaleString()}</time>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <Empty
+            title="No audit events"
+            text="Changes appear here as you use the ledger."
+          />
+        )}
+      </Card>
+    </>
+  );
+}
+function SettingsPage({ workspace }: { workspace: Workspace }) {
+  const [status, setStatus] = useState<{ helloEnrolled: boolean }>(),
+    [available, setAvailable] = useState(false),
+    [message, setMessage] = useState(""),
+    [theme, setTheme] = useState<AppTheme>("vercel");
+  useEffect(() => {
+    void window.ledgerApi.auth.status().then((result) => {
+      if (result.ok) setStatus(result.data);
+    });
+    void platformAuthenticatorAvailable()
+      .then(setAvailable)
+      .catch(() => setAvailable(false));
+    void window.ledgerApi.preferences.theme().then((result) => {
+      if (result.ok) setTheme(result.data);
+    });
+  }, []);
+  const enroll = async () => {
+    try {
+      const options = unwrap(await window.ledgerApi.auth.registrationOptions()),
+        response = await registerWithPlatformAuthenticator(options);
+      unwrap(await window.ledgerApi.auth.verifyRegistration(response));
+      setStatus({ helloEnrolled: true });
+      setMessage("Windows Hello enrolled successfully.");
+    } catch (reason) {
+      setMessage(
+        reason instanceof Error ? reason.message : "Enrollment failed",
+      );
+    }
+  };
+  return (
+    <>
+      <PageHeader
+        eyebrow="PREFERENCES & SECURITY"
+        title="Settings"
+        description="Workspace defaults and application access."
+      />
+      <div className="two-column">
+        <Card>
+          <h2>Appearance</h2>
+          <p className="muted">Choose a theme for this device.</p>
+          <div className="theme-grid">
+            {(
+              ["vercel", "midnight", "dark", "peach", "pink"] as AppTheme[]
+            ).map((item) => (
+              <button
+                key={item}
+                className={
+                  theme === item ? "theme-option selected" : "theme-option"
+                }
+                onClick={() => {
+                  document.documentElement.dataset.theme = item;
+                  setTheme(item);
+                  void window.ledgerApi.preferences.setTheme(item);
+                }}
+              >
+                <i className={`theme-swatch ${item}`} />
+                <span>{item}</span>
+              </button>
+            ))}
+          </div>
+        </Card>
+        <Card>
+          <h2>{workspace.name}</h2>
+          <div className="settings-list">
+            <div>
+              <span>Locale</span>
+              <strong>{workspace.locale}</strong>
+            </div>
+            <div>
+              <span>Currency</span>
+              <strong>{workspace.currency}</strong>
+            </div>
+            <div>
+              <span>Timezone</span>
+              <strong>{workspace.timezone}</strong>
+            </div>
+          </div>
+        </Card>
+        <Card>
+          <h2>Windows Hello</h2>
+          <p className="muted">
+            Use the device platform authenticator alongside your PIN.
+          </p>
+          <div className="hello-status">
+            <Badge
+              tone={
+                status?.helloEnrolled ? "green" : available ? "blue" : "neutral"
+              }
+            >
+              {status?.helloEnrolled
+                ? "Enrolled"
+                : available
+                  ? "Available"
+                  : "Unavailable"}
+            </Badge>
+            {available && !status?.helloEnrolled && (
+              <Button onClick={() => void enroll()}>Enroll</Button>
+            )}
+          </div>
+          {message && <div className="info-box">{message}</div>}
+        </Card>
+      </div>
+    </>
+  );
+}
+function CurrencySelect({
+  name,
+  defaultValue = "LKR",
+}: {
+  name: string;
+  defaultValue?: string;
+}) {
+  return (
+    <Select name={name} defaultValue={defaultValue}>
+      {["LKR", "USD", "EUR", "GBP", "INR", "AUD", "CAD", "JPY"].map(
+        (currency) => (
+          <option key={currency}>{currency}</option>
+        ),
+      )}
+    </Select>
+  );
+}
+function CurrencySelectField({
+  name,
+  defaultValue,
+}: {
+  name: string;
+  defaultValue: string;
+}) {
+  return (
+    <Field label="Currency">
+      <CurrencySelect name={name} defaultValue={defaultValue} />
+    </Field>
+  );
+}

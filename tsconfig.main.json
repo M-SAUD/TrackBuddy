@@ -1,0 +1,1 @@
+{ "extends": "./tsconfig.json", "compilerOptions": { "noEmit": true, "types": ["node"] }, "include": ["src/main", "src/preload", "src/shared", "src/types.d.ts", "src/vite-env.d.ts"] }
