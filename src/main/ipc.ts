@@ -69,7 +69,7 @@ export function registerIpc(attachments: AttachmentsService, allowedOrigins: str
   register('budgets:list', (_e, workspaceId) => ledgerService.listBudgets(workspaceId));
   register('budgets:upsert', (_e, input) => ledgerService.upsertBudget(input));
   register('reports:generate', (_e, workspaceId, type, from, to) => ledgerService.report(workspaceId, type, from, to));
-  register('reports:dashboard', (_e, workspaceId) => ledgerService.dashboard(workspaceId));
+  register('reports:dashboard', (_e, workspaceId, from, to) => ledgerService.dashboard(workspaceId, from, to));
   register('reports:export', async (_e, workspaceId, type, from, to, format) => {
     const report = ledgerService.report(workspaceId, type, from, to); const extension = format === 'xlsx' ? 'xlsx' : format;
     const target = await dialog.showSaveDialog({ title: `Export ${report.title}`, defaultPath: `${report.title.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-${to}.${extension}`, filters: [{ name: extension.toUpperCase(), extensions: [extension] }] });

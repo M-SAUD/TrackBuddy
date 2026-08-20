@@ -37,6 +37,7 @@ import {
   SlidersHorizontal,
   icons,
 } from "lucide-react";
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
   Bar,
   BarChart,
@@ -48,6 +49,7 @@ import {
   PieChart,
   Pie,
   Cell,
+  Legend,
 } from "recharts";
 import type {
   AccountDetail,
@@ -58,6 +60,7 @@ import type {
   FinancialAccount,
   JournalEntry,
   ReportResult,
+  ReportType,
   TransactionInput,
   Workspace,
 } from "../shared/types";
@@ -98,6 +101,7 @@ const today = () => new Date().toISOString().slice(0, 10),
   value = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
 const dateOffset=(days:number)=>{const value=new Date();value.setDate(value.getDate()+days);return value.toISOString().slice(0,10)};
 const transactionPeriod=(preset:string)=>{const end=today();if(preset==='last-week')return{from:dateOffset(-13),to:dateOffset(-7)};if(preset==='last-month'){const value=new Date();value.setMonth(value.getMonth()-1);const from=new Date(value.getFullYear(),value.getMonth(),1).toISOString().slice(0,10),to=new Date(value.getFullYear(),value.getMonth()+1,0).toISOString().slice(0,10);return{from,to}};if(preset==='this-year')return{from:`${end.slice(0,4)}-01-01`,to:end};return{from:monthStart(),to:end}};
+const dashboardPeriod=(preset:string)=>{const end=today();if(preset==='last-month'){const value=new Date();value.setMonth(value.getMonth()-1);return{from:new Date(value.getFullYear(),value.getMonth(),1).toISOString().slice(0,10),to:new Date(value.getFullYear(),value.getMonth()+1,0).toISOString().slice(0,10)}}if(preset==='this-year')return{from:`${end.slice(0,4)}-01-01`,to:end};if(preset==='last-six-months'){const value=new Date();value.setMonth(value.getMonth()-5);return{from:new Date(value.getFullYear(),value.getMonth(),1).toISOString().slice(0,10),to:end}}return{from:monthStart(),to:end}};
 const resolveAmount = (expression: string) => {
   const source = expression.replace(/\s+/g, "");
   if (!source || !/^[0-9+*/.\-()]+$/.test(source)) return "";
@@ -355,6 +359,8 @@ function LedgerApplication({ onLocked }: { onLocked(): Promise<void> }) {
   const {
       workspaces,
       workspaceId,
+      accounts,
+      categories,
       setWorkspace,
       loadWorkspaces,
       error,
@@ -365,6 +371,7 @@ function LedgerApplication({ onLocked }: { onLocked(): Promise<void> }) {
     [accountOpen, setAccountOpen] = useState(false),
     [,setAmount] = useState(""),
     [workspaceOpen, setWorkspaceOpen] = useState(false),
+    [quickType, setQuickType] = useState<"income" | "expense" | "transfer">(),
     [detailId, setDetailId] = useState<string>();
   useEffect(() => {
     void loadWorkspaces();
@@ -389,7 +396,6 @@ function LedgerApplication({ onLocked }: { onLocked(): Promise<void> }) {
     ["budgets", "Budgets", <CircleDollarSign />],
     ["reports", "Reports", <FileBarChart />],
     ["audit", "Audit history", <BookOpen />],
-    ["settings", "Settings", <Settings />],
   ];
   const go = (next: Page) => {
     setPage(next);
@@ -464,6 +470,22 @@ function LedgerApplication({ onLocked }: { onLocked(): Promise<void> }) {
               <span className="sync-state">
                 <i /> Saved locally
               </span>
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger asChild>
+                  <Button className="quick-add-button"><Plus /> Quick Add</Button>
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content className="action-menu quick-add-menu" align="end" sideOffset={6}>
+                    {(!accounts.some((account) => !account.isArchived) || !categories.some((category) => !category.isArchived && category.kind === "income") || !categories.some((category) => !category.isArchived && category.kind === "expense")) && <DropdownMenu.Label className="quick-add-help">Create an active account and matching category to enable every option.</DropdownMenu.Label>}
+                    {(["income", "expense", "transfer"] as const).map((type) => {
+                      const disabled = !accounts.some((account) => !account.isArchived) || (type !== "transfer" && !categories.some((category) => !category.isArchived && category.kind === type));
+                      return <DropdownMenu.Item key={type} className="action-item" disabled={disabled} onSelect={() => setQuickType(type)}>
+                        Add {type}
+                      </DropdownMenu.Item>;
+                    })}
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
               <Button
                 variant="ghost"
                 onClick={async () => {
@@ -506,6 +528,7 @@ function LedgerApplication({ onLocked }: { onLocked(): Promise<void> }) {
         workspace={workspace}
       />
       <WorkspaceModal open={workspaceOpen} onOpenChange={setWorkspaceOpen} />
+      <TransactionModal open={Boolean(quickType)} onOpenChange={(open) => !open && setQuickType(undefined)} workspace={workspace} accounts={accounts} categories={categories} defaultType={quickType} onSaved={() => setQuickType(undefined)} />
     </div>
   );
 }
@@ -684,8 +707,15 @@ function PageHeader({
   );
 }
 function Dashboard({ workspace }: { workspace: Workspace }) {
-  const { dashboard, refresh, loading } = useLedgerStore(),
-    [pieKind,setPieKind]=useState<'expenses'|'income'>('expenses'),
+  const { dashboard: storedDashboard, refresh, loading, transactions } = useLedgerStore(),
+    [dashboard, setDashboard] = useState(storedDashboard),
+    [period, setPeriod] = useState("this-month"),
+    [range, setRange] = useState(() => dashboardPeriod("this-month")),
+    [customFrom, setCustomFrom] = useState(range.from),
+    [customTo, setCustomTo] = useState(range.to),
+    [rangeError, setRangeError] = useState(""),
+    [dashboardLoading, setDashboardLoading] = useState(false),
+    [customOpen, setCustomOpen] = useState(false),
     chart = useMemo(
       () =>
         ["income", "expenses"].flatMap((key) =>
@@ -706,23 +736,60 @@ function Dashboard({ workspace }: { workspace: Workspace }) {
         })),
       )
       .sort((a, b) => b.amount - a.amount);
-  const pieRows=categories(pieKind),pieTop=pieRows.slice(0,5),pieOther=pieRows.slice(5).reduce((sum,row)=>sum+row.amount,0),pieData=pieOther?[...pieTop,{id:'other',name:'Other',amount:pieOther,currency:pieRows[0]?.currency??workspace.currency}]:pieTop;
+  useEffect(() => {
+    let active = true;
+    setDashboard(undefined);
+    setDashboardLoading(true);
+    void window.ledgerApi.reports.dashboard(workspace.id, range.from, range.to).then((result) => {
+      if (!active) return;
+      setDashboardLoading(false);
+      if (result.ok) { setDashboard(result.data); setRangeError(""); }
+      else setRangeError(result.error.message);
+    });
+    return () => { active = false; };
+  }, [workspace.id, range.from, range.to, transactions]);
+  const selectPeriod = (next: string) => {
+    const nextRange = dashboardPeriod(next);
+    setPeriod(next); setRange(nextRange); setCustomFrom(nextRange.from); setCustomTo(nextRange.to); setCustomOpen(false); setRangeError("");
+  };
+  const applyCustomRange = () => {
+    if (!customFrom || !customTo || customFrom > customTo) { setRangeError("Choose a complete date range where From is not after To."); return; }
+    setPeriod("custom"); setRange({ from: customFrom, to: customTo }); setCustomOpen(false); setRangeError("");
+  };
+  const pieDataFor = (kind: "income" | "expenses") => {
+    const rows = categories(kind),
+      topRows = rows.slice(0, 5),
+      otherAmount = rows.slice(5).reduce((sum, row) => sum + row.amount, 0);
+    return otherAmount
+      ? [
+          ...topRows,
+          {
+            id: "other",
+            name: "Other",
+            amount: otherAmount,
+            currency: rows[0]?.currency ?? workspace.currency,
+          },
+        ]
+      : topRows;
+  };
   return (
     <>
-      <PageHeader
-        eyebrow="FINANCIAL OVERVIEW"
-        title={`Welcome, ${workspace.name}`}
-        description="A clear view of balances and activity across this workspace."
-        actions={
-          <Button variant="secondary" onClick={() => void refresh()}>
-            <RefreshCw className={loading ? "spin" : ""} /> Refresh
-          </Button>
-        }
-      />
+      <div className="dashboard-toolbar">
+        <div className="dashboard-periods" role="group" aria-label="Dashboard date range">
+          {[["this-month", "This month"], ["last-month", "Last month"], ["this-year", "This year"], ["last-six-months", "Last 6 months"]].map(([key, label]) => <Button key={key} type="button" variant={period === key ? "primary" : "secondary"} onClick={() => selectPeriod(key!)}>{label}</Button>)}
+          <Button type="button" variant={customOpen ? "primary" : "secondary"} aria-expanded={customOpen} onClick={() => setCustomOpen((open) => !open)}>Custom range</Button>
+          {customOpen && <><Input aria-label="Dashboard start date" type="date" value={customFrom} onChange={(event) => setCustomFrom(event.target.value)} /><Input aria-label="Dashboard end date" type="date" value={customTo} onChange={(event) => setCustomTo(event.target.value)} /><Button type="button" variant={period === "custom" ? "primary" : "secondary"} onClick={applyCustomRange}>Apply</Button></>}
+        </div>
+        <Button variant="secondary" onClick={() => void refresh()}>
+          <RefreshCw className={loading ? "spin" : ""} /> Refresh
+        </Button>
+      </div>
+      {rangeError && <div className="form-error dashboard-range-error" role="alert">{rangeError}</div>}
+      {dashboardLoading && <div className="dashboard-loading" role="status">Updating dashboard…</div>}
       <div className="metric-grid">
         <Metric label="Included balance" sections={dashboard?.balances} />
-        <Metric label="Income this month" sections={dashboard?.income} />
-        <Metric label="Expenses this month" sections={dashboard?.expenses} />
+        <Metric label="Income" sections={dashboard?.income} />
+        <Metric label="Expenses" sections={dashboard?.expenses} />
         <Card className="metric">
           <span>Needs attention</span>
           <strong>
@@ -736,7 +803,7 @@ function Dashboard({ workspace }: { workspace: Workspace }) {
         <Card>
           <div className="card-title">
             <div>
-              <span>THIS MONTH</span>
+              <span>SELECTED RANGE</span>
               <h2>Income and spending</h2>
             </div>
           </div>
@@ -789,52 +856,48 @@ function Dashboard({ workspace }: { workspace: Workspace }) {
         </Card>
       </div>
       <div className="dashboard-grid category-charts">
-        <Card className="pie-card">
-          <div className="card-title"><div><span>CATEGORY SHARE</span><h2>{pieKind==='expenses'?'Spending':'Income'} by category</h2></div><div className="chart-toggle" role="group" aria-label="Pie chart type"><Button type="button" variant={pieKind==='expenses'?'primary':'secondary'} onClick={()=>setPieKind('expenses')}>Expenses</Button><Button type="button" variant={pieKind==='income'?'primary':'secondary'} onClick={()=>setPieKind('income')}>Income</Button></div></div>
-          {pieData.length ? <><div className="pie-chart"><ResponsiveContainer><PieChart><Pie data={pieData} dataKey="amount" nameKey="name" innerRadius="58%" outerRadius="80%" paddingAngle={2}>{pieData.map((row,index)=><Cell key={row.id} fill={['#0c66e4','#36b37e','#6554c0','#ff8b00','#e044a7','#6b778c'][index]}/>)}</Pie><Tooltip formatter={(amount,name)=>[new Intl.NumberFormat('en-LK',{style:'currency',currency:pieData[0]?.currency??workspace.currency}).format(Number(amount)),name]}/></PieChart></ResponsiveContainer></div><div className="pie-breakdown">{pieData.map((row,index)=>{const total=pieData.reduce((sum,item)=>sum+item.amount,0)||1;return <div key={row.id}><i style={{backgroundColor:['#0c66e4','#36b37e','#6554c0','#ff8b00','#e044a7','#6b778c'][index]}}/><span>{row.name} <small>{Math.round(row.amount/total*100)}%</small></span><Money value={String(row.amount)} currency={row.currency}/></div>})}</div></> : <Empty title="No category activity" text="Post entries to see the category share."/>}
-        </Card>
-        {(["expenses", "income"] as const).map((kind) => (
-          <Card key={kind}>
-            <div className="card-title">
-              <h2>
-                {kind === "expenses"
-                  ? "Spending by category"
-                  : "Income by category"}
-              </h2>
-            </div>
-            {categories(kind).length ? (
-              <div className="horizontal-bars">
-                {categories(kind).map((row, index) => {
-                  const maximum = categories(kind)[0]?.amount || 1;
-                  return (
-                    <div key={row.id}>
-                      <span>{row.name}</span>
-                      <b>
-                        <i
-                          style={{
-                            width: `${(row.amount / maximum) * 100}%`,
-                            background: `hsl(${212 + index * 32} 72% 48%)`,
-                          }}
-                        />
-                      </b>
-                      <strong>
-                        <Money
-                          value={String(row.amount)}
-                          currency={row.currency}
-                        />
-                      </strong>
-                    </div>
-                  );
-                })}
+        {(["income", "expenses"] as const).map((kind) => {
+          const pieData = pieDataFor(kind),
+            colors = ["#0c66e4", "#36b37e", "#6554c0", "#ff8b00", "#e044a7", "#6b778c"],
+            total = pieData.reduce((sum, row) => sum + row.amount, 0),
+            title = kind === "income" ? "Income by category" : "Spending by category";
+          return (
+            <Card key={kind} className="pie-card">
+              <div className="card-title">
+                <div>
+                  <span>CATEGORY SHARE</span>
+                  <h2>{title}</h2>
+                </div>
               </div>
-            ) : (
-              <Empty
-                title="No category activity"
-                text="Post entries to see category breakdowns."
-              />
-            )}
-          </Card>
-        ))}
+              {pieData.length ? (
+                <>
+                  <p className="sr-only">
+                    {title}. {pieData.length} categories, totaling {total}.
+                  </p>
+                  <div className="pie-chart">
+                    <ResponsiveContainer>
+                      <PieChart>
+                        <Pie data={pieData} dataKey="amount" nameKey="name" innerRadius="58%" outerRadius="80%" paddingAngle={2}>
+                          {pieData.map((row, index) => <Cell key={row.id} fill={colors[index]} />)}
+                        </Pie>
+                        <Tooltip formatter={(amount, name) => [new Intl.NumberFormat("en-LK", { style: "currency", currency: pieData[0]?.currency ?? workspace.currency }).format(Number(amount)), name]} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <div className="pie-breakdown">
+                    {pieData.map((row, index) => (
+                      <div key={row.id}>
+                        <i style={{ backgroundColor: colors[index] }} />
+                        <span>{row.name} <small>{Math.round((row.amount / (total || 1)) * 100)}%</small></span>
+                        <Money value={String(row.amount)} currency={row.currency} />
+                      </div>
+                    ))}
+                  </div>
+                </>
+              ) : <Empty title="No category activity" text={`Post ${kind === "income" ? "income" : "expense"} entries to see this breakdown.`} />}
+            </Card>
+          );
+        })}
       </div>
     </>
   );
@@ -1134,6 +1197,7 @@ function TransactionModal({
   accounts,
   categories,
   entry,
+  defaultType,
   defaultAccountId,
   onSaved,
 }: {
@@ -1143,6 +1207,7 @@ function TransactionModal({
   accounts: FinancialAccount[];
   categories: Category[];
   entry?: JournalEntry;
+  defaultType?: "income" | "expense" | "transfer";
   defaultAccountId?: string;
   onSaved?(): void | Promise<void>;
 }) {
@@ -1161,11 +1226,11 @@ function TransactionModal({
   useEffect(() => {
     if (open) {
       setType(
-        entry?.type === "income" ||
+        defaultType ?? (entry?.type === "income" ||
           entry?.type === "expense" ||
           entry?.type === "transfer"
           ? entry.type
-          : "expense",
+          : "expense"),
       );
       const ids = entry?.lines.map((line) => line.accountId) ?? [];
       setFrom(accounts.find((a) => ids.includes(a.id))?.id ?? "");
@@ -1176,7 +1241,7 @@ function TransactionModal({
       setAttachReference(false);
       setReferenceFile(undefined);setAttachmentError('');
     }
-  }, [open, entry, accounts, defaultAccountId]);
+  }, [open, entry, accounts, defaultAccountId, defaultType]);
   const active = accounts.filter((a) => !a.isArchived),
     source = active.find((a) => a.id === from),
     destination = active.find((a) => a.id === to),
@@ -2560,12 +2625,17 @@ function BudgetBar({
   );
 }
 function Reports({ workspace }: { workspace: Workspace }) {
-  const [type, setType] = useState("profit-loss"),
+  const [type, setType] = useState<ReportType>("profit-loss"),
     [from, setFrom] = useState(monthStart()),
     [to, setTo] = useState(today()),
     [report, setReport] = useState<ReportResult>(),
     [error, setError] = useState("");
+  const selectRange = (preset: "this-month" | "last-six-months") => {
+    const range = dashboardPeriod(preset);
+    setFrom(range.from); setTo(range.to);
+  };
   const generate = useCallback(async () => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) { setError("Choose a complete date range where From is not after To."); return; }
     const result = await window.ledgerApi.reports.generate(
       workspace.id,
       type,
@@ -2593,7 +2663,7 @@ function Reports({ workspace }: { workspace: Workspace }) {
           <Field label="Report">
             <Select
               value={type}
-              onChange={(event) => setType(event.target.value)}
+              onChange={(event) => setType(event.target.value as ReportType)}
             >
               <option value="profit-loss">Profit & loss</option>
               <option value="balance-sheet">Balance sheet</option>
@@ -2601,6 +2671,7 @@ function Reports({ workspace }: { workspace: Workspace }) {
               <option value="net-worth">Net worth</option>
               <option value="category">Category breakdown</option>
               <option value="debt">Debt progress</option>
+              <option value="income-expense-trend">Income vs expenses trend</option>
             </Select>
           </Field>
           <Field label="From">
@@ -2617,6 +2688,10 @@ function Reports({ workspace }: { workspace: Workspace }) {
               onChange={(event) => setTo(event.target.value)}
             />
           </Field>
+          <div className="report-presets" role="group" aria-label="Report date range">
+            <Button type="button" variant="secondary" onClick={() => selectRange("this-month")}>This month</Button>
+            <Button type="button" variant="secondary" onClick={() => selectRange("last-six-months")}>Last 6 months</Button>
+          </div>
           {(["csv", "xlsx", "pdf"] as const).map((format) => (
             <Button
               key={format}
@@ -2639,6 +2714,20 @@ function Reports({ workspace }: { workspace: Workspace }) {
         {report ? (
           <div className="report">
             <h2>{report.title}</h2>
+            {report.trend?.length ? (
+              <div className="trend-reports">
+                {[...new Set(report.trend.map((point) => point.currency))].map((currency) => {
+                  const points = report.trend!.filter((point) => point.currency === currency);
+                  return <section className="trend-report" key={currency}>
+                    <h3>{currency}</h3>
+                    <div className="trend-chart">
+                      <ResponsiveContainer><BarChart data={points}><CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="month" /><YAxis /><Tooltip formatter={(amount, name) => [new Intl.NumberFormat("en-LK", { style: "currency", currency }).format(Number(amount)), name]} /><Legend /><Bar dataKey="income" name="Income" fill="#1f845a" radius={[4, 4, 0, 0]} /><Bar dataKey="expenses" name="Expenses" fill="#c9372c" radius={[4, 4, 0, 0]} /></BarChart></ResponsiveContainer>
+                    </div>
+                    <div className="report-section trend-breakdown">{points.map((point) => <div key={point.month}><span>{point.month}</span><span>Income <Money value={point.income} currency={currency} tone="income" /> Expenses <Money value={point.expenses} currency={currency} tone="expense" /></span></div>)}</div>
+                  </section>;
+                })}
+              </div>
+            ) : null}
             {report.sections.map((section) => (
               <section className="report-section" key={section.currency}>
                 <h3>{section.currency}</h3>

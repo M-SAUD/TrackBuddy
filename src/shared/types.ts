@@ -30,8 +30,10 @@ export interface LedgerDocument { id: Id; workspaceId: Id; kind: DocumentKind; n
 export interface RecurringRule { id: Id; workspaceId: Id; name: string; frequency: 'daily' | 'weekly' | 'monthly' | 'yearly'; interval: number; nextDueDate: string; template: TransactionInput; isActive: boolean }
 export interface RecurringOccurrence { id: Id; ruleId: Id; ruleName: string; dueDate: string; status: 'pending' | 'posted' | 'skipped' }
 export interface Budget { id: Id; workspaceId: Id; categoryId: Id; categoryName: string; period: 'monthly' | 'quarterly' | 'yearly'; startDate: string; plannedAmount: DecimalString; actualAmount: DecimalString; currency: string }
+export type ReportType = 'profit-loss' | 'balance-sheet' | 'cash-flow' | 'net-worth' | 'category' | 'debt' | 'income-expense-trend';
 export interface ReportSection { currency: string; rows: Array<{ id: Id; name: string; class?: AccountClass; amount: DecimalString }>; total: DecimalString }
-export interface ReportResult { type: string; title: string; from: string; to: string; sections: ReportSection[]; excludesDeleted: boolean; generatedAt: string }
+export interface ReportTrendPoint { month: string; currency: string; income: DecimalString; expenses: DecimalString }
+export interface ReportResult { type: ReportType; title: string; from: string; to: string; sections: ReportSection[]; trend?: ReportTrendPoint[]; excludesDeleted: boolean; generatedAt: string }
 export interface DashboardData { balances: ReportSection[]; income: ReportSection[]; expenses: ReportSection[]; recent: JournalEntry[]; budgetAlerts: Budget[]; pendingRecurring: number; overdueDocuments: number }
 export interface AuditEvent { id: Id; workspaceId?: Id | null; entityType: string; entityId: Id; action: string; oldValue?: string | null; newValue?: string | null; note?: string | null; createdAt: string }
 export interface AuthStatus { pinConfigured: boolean; locked: boolean; helloEnrolled: boolean; retryAfterMs: number }
@@ -46,7 +48,7 @@ export interface LedgerApi {
   documents: { list(workspaceId: Id, kind?: DocumentKind): Promise<Result<LedgerDocument[]>>; create(input: DocumentInput): Promise<Result<LedgerDocument>>; pay(id: Id, accountId: Id, date: string): Promise<Result<LedgerDocument>> };
   recurring: { list(workspaceId: Id): Promise<Result<{ rules: RecurringRule[]; occurrences: RecurringOccurrence[] }>>; create(input: Omit<RecurringRule, 'id' | 'isActive'>): Promise<Result<RecurringRule>>; post(occurrenceId: Id): Promise<Result<JournalEntry>>; skip(occurrenceId: Id): Promise<Result<void>> };
   budgets: { list(workspaceId: Id): Promise<Result<Budget[]>>; upsert(input: Omit<Budget, 'id' | 'categoryName' | 'actualAmount'>): Promise<Result<Budget>> };
-  reports: { generate(workspaceId: Id, type: string, from: string, to: string): Promise<Result<ReportResult>>; dashboard(workspaceId: Id): Promise<Result<DashboardData>>; export(workspaceId: Id, type: string, from: string, to: string, format: 'csv' | 'xlsx' | 'pdf'): Promise<Result<string | null>> };
+  reports: { generate(workspaceId: Id, type: ReportType, from: string, to: string): Promise<Result<ReportResult>>; dashboard(workspaceId: Id, from?: string, to?: string): Promise<Result<DashboardData>>; export(workspaceId: Id, type: ReportType, from: string, to: string, format: 'csv' | 'xlsx' | 'pdf'): Promise<Result<string | null>> };
   audit: { list(workspaceId: Id): Promise<Result<AuditEvent[]>> };
   preferences: { theme(): Promise<Result<AppTheme>>; setTheme(theme: AppTheme): Promise<Result<AppTheme>> };
   attachments: { add(workspaceId: Id, journalId: Id): Promise<Result<Attachment | null>>; select(): Promise<Result<{path:string;name:string}|null>>; addSelected(workspaceId: Id, journalId: Id, path: string): Promise<Result<Attachment>>; list(journalId: Id): Promise<Result<Attachment[]>>; open(id: Id): Promise<Result<void>> };

@@ -13,7 +13,7 @@ const api: LedgerApi = {
   documents: { list: (workspaceId, kind) => invoke('documents:list', workspaceId, kind), create: (input) => invoke('documents:create', input), pay: (id, accountId, date) => invoke('documents:pay', id, accountId, date) },
   recurring: { list: (workspaceId) => invoke('recurring:list', workspaceId), create: (input) => invoke('recurring:create', input), post: (id) => invoke('recurring:post', id), skip: (id) => invoke('recurring:skip', id) },
   budgets: { list: (workspaceId) => invoke('budgets:list', workspaceId), upsert: (input) => invoke('budgets:upsert', input) },
-  reports: { generate: (workspaceId, type, from, to) => invoke('reports:generate', workspaceId, type, from, to), dashboard: (workspaceId) => invoke('reports:dashboard', workspaceId), export: (workspaceId, type, from, to, format) => invoke('reports:export', workspaceId, type, from, to, format) },
+  reports: { generate: (workspaceId, type, from, to) => invoke('reports:generate', workspaceId, type, from, to), dashboard: (workspaceId, from, to) => invoke('reports:dashboard', workspaceId, from, to), export: (workspaceId, type, from, to, format) => invoke('reports:export', workspaceId, type, from, to, format) },
   audit: { list: (workspaceId) => invoke('audit:list', workspaceId) },
   preferences: { theme: () => invoke('preferences:theme'), setTheme: (theme) => invoke('preferences:set-theme', theme) },
   attachments: { add: (workspaceId, journalId) => invoke('attachments:add', workspaceId, journalId), select: () => invoke('attachments:select'), addSelected: (workspaceId,journalId,path) => invoke('attachments:add-selected',workspaceId,journalId,path), list: (journalId) => invoke('attachments:list', journalId), open: (id) => invoke('attachments:open', id) },
