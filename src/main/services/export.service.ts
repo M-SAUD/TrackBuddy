@@ -12,7 +12,7 @@ export function reportCsv(report: ReportResult): Buffer {
 }
 
 export async function reportXlsx(report: ReportResult): Promise<Buffer> {
-  const workbook = new ExcelJS.Workbook(); workbook.creator = 'Arham Ledger'; const sheet = workbook.addWorksheet(report.title.slice(0, 31));
+  const workbook = new ExcelJS.Workbook(); workbook.creator = 'TrackBuddy'; const sheet = workbook.addWorksheet(report.title.slice(0, 31));
   sheet.addRow([report.title]); sheet.addRow([`${report.from} to ${report.to}`]); sheet.addRow([]); sheet.addRow(['Currency', 'Account', 'Class', 'Amount']);
   for (const section of report.sections) { for (const item of section.rows) sheet.addRow([section.currency, item.name, item.class ?? '', item.amount]); const total = sheet.addRow([section.currency, 'Total', '', section.total]); total.font = { bold: true }; }
   if (report.trend?.length) { sheet.addRow([]); sheet.addRow(['Month', 'Currency', 'Income', 'Expenses']); for (const point of report.trend) sheet.addRow([point.month, point.currency, point.income, point.expenses]); }

@@ -38,6 +38,7 @@ import {
   icons,
 } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import * as Dialog from "@radix-ui/react-dialog";
 import {
   Bar,
   BarChart,
@@ -195,7 +196,7 @@ function TitleBar() {
   return (
     <div className="titlebar">
       <div className="titlebar-drag">
-        <BookOpen size={14} /> Arham Ledger
+        <BookOpen size={14} /> TrackBuddy
       </div>
       <div className="window-controls">
         <button
@@ -229,7 +230,7 @@ function Splash({ text }: { text: string }) {
         <div className="brand-orb">
           <BookOpen />
         </div>
-        <h1>Arham Ledger</h1>
+        <h1>TrackBuddy</h1>
         <p>{text}</p>
       </main>
     </>
@@ -260,7 +261,7 @@ function PinSetup({ onDone }: { onDone(): Promise<void> }) {
           <p className="eyebrow">LOCAL-FIRST SECURITY</p>
           <h1>Create your ledger PIN</h1>
           <p>
-            Your PIN protects access to financial data stored on this device.
+            Your PIN locks the app. It does not encrypt the files stored on this device.
           </p>
           <form onSubmit={submit} className="form-stack">
             <Field label="PIN (4–12 digits)">
@@ -369,10 +370,11 @@ function LedgerApplication({ onLocked }: { onLocked(): Promise<void> }) {
     [page, setPage] = useState<Page>("dashboard"),
     [menuOpen, setMenuOpen] = useState(false),
     [accountOpen, setAccountOpen] = useState(false),
-    [,setAmount] = useState(""),
     [workspaceOpen, setWorkspaceOpen] = useState(false),
     [quickType, setQuickType] = useState<"income" | "expense" | "transfer">(),
-    [detailId, setDetailId] = useState<string>();
+    [detailId, setDetailId] = useState<string>(),
+    [setupVersion, setSetupVersion] = useState(0);
+  useEffect(() => { const update = () => setSetupVersion((version) => version + 1); window.addEventListener("trackbuddy-setup", update); return () => window.removeEventListener("trackbuddy-setup", update); }, []);
   useEffect(() => {
     void loadWorkspaces();
   }, [loadWorkspaces]);
@@ -397,6 +399,10 @@ function LedgerApplication({ onLocked }: { onLocked(): Promise<void> }) {
     ["reports", "Reports", <FileBarChart />],
     ["audit", "Audit history", <BookOpen />],
   ];
+  void setupVersion;
+  const setup = readSetup(workspace.id);
+  const priority = new Set(["dashboard", "transactions", "accounts", ...setup.goals]);
+  nav.sort((a,b) => Number(priority.has(b[0])) - Number(priority.has(a[0])));
   const go = (next: Page) => {
     setPage(next);
     setDetailId(undefined);
@@ -412,8 +418,8 @@ function LedgerApplication({ onLocked }: { onLocked(): Promise<void> }) {
               <BookOpen />
             </div>
             <div>
-              <strong>Arham Ledger</strong>
-              <span>Personal finance</span>
+              <strong>TrackBuddy</strong>
+              <span>{setup.purpose === "business" ? "Business finances" : "Personal finances"}</span>
             </div>
           </div>
           <nav>
@@ -518,7 +524,6 @@ function LedgerApplication({ onLocked }: { onLocked(): Promise<void> }) {
                 onDetail={setDetailId}
               />
             )}
-            {['+','−','×','÷','='].map((key)=><button type="button" key={key} onClick={()=>setAmount((current)=>key==='='?(resolveAmount(current)||current):`${current}${key==='−'?'-':key==='×'?'*':key==='÷'?'/':key}`)}>{key}</button>)}
           </div>
         </main>
       </div>
@@ -557,10 +562,10 @@ function WorkspaceModal({
               const created=unwrap(
                 await window.ledgerApi.workspaces.create({
                   name: value(form, "name"),
-                  locale: "en-LK",
+                  locale: navigator.language || "en-US",
                   currency: value(form, "currency"),
-                  timezone: "Asia/Colombo",
-                  fiscalYearStartMonth: 4,
+                  timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+                  fiscalYearStartMonth: 1,
                 }),
               );
               await loadWorkspaces();
@@ -626,61 +631,37 @@ function PageContent({
   if (page === "audit") return <Audit />;
   return <SettingsPage workspace={workspace} />;
 }
-function Onboarding({ onCreated }: { onCreated(): Promise<void> }) {
-  const [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    setBusy(true);
-    const result = await window.ledgerApi.workspaces.create({
-      name: value(form, "name"),
-      locale: "en-LK",
-      currency: value(form, "currency"),
-      timezone: "Asia/Colombo",
-      fiscalYearStartMonth: 4,
-    });
-    setBusy(false);
-    if (!result.ok) setError(result.error.message);
-    else await onCreated();
-  };
-  return (
-    <main className="auth-page onboarding">
-      <Card className="auth-card wide">
-        <p className="eyebrow">GET STARTED</p>
-        <h1>Create your first workspace</h1>
-        <p>
-          A workspace keeps one set of accounts, categories, and transactions
-          together.
-        </p>
-        <form onSubmit={submit} className="form-grid">
-          <Field label="Workspace name">
-            <Input
-              name="name"
-              placeholder="Home or Arham Ledger"
-              required
-              autoFocus
-            />
-          </Field>
-          <Field label="Default currency">
-            <CurrencySelect name="currency" />
-          </Field>
-          <div className="field full">
-            <span>Defaults</span>
-            <div className="static-field">
-              en-LK · Asia/Colombo · April fiscal year
-            </div>
-          </div>
-          {error && <div className="form-error full">{error}</div>}
-          <Button className="full" disabled={busy}>
-            {busy ? "Creating…" : "Create workspace"}
-          </Button>
-        </form>
-      </Card>
-    </main>
-  );
+type SetupPreferences = { purpose: "personal" | "business"; goals: string[] };
+const goalChoices = [
+  ["transactions", "Track income and expenses"], ["budgets", "Plan budgets"],
+  ["reports", "Understand reports"], ["documents", "Manage invoices and bills"],
+  ["recurring", "Track recurring payments"],
+] as const;
+const preferencesKey = (id: string) => `trackbuddy:setup:${id}`;
+function readSetup(id: string): SetupPreferences {
+  try { const saved = JSON.parse(localStorage.getItem(preferencesKey(id)) || "null") as SetupPreferences | null; if (saved && Array.isArray(saved.goals) && (saved.purpose === "personal" || saved.purpose === "business")) return saved; } catch { /* use defaults */ }
+  return { purpose: "personal", goals: [] };
 }
-
+function saveSetup(id: string, setup: SetupPreferences) { localStorage.setItem(preferencesKey(id), JSON.stringify(setup)); window.dispatchEvent(new Event("trackbuddy-setup")); }
+function Buddy() { return <svg className="buddy" viewBox="0 0 96 96" role="img" aria-label="TrackBuddy mascot"><rect x="12" y="20" width="72" height="60" rx="18" fill="#0c66e4"/><path d="M24 20v-3c0-6 5-10 11-10h26c6 0 11 4 11 10v3" fill="none" stroke="#172b4d" strokeWidth="5" strokeLinecap="round"/><rect x="22" y="33" width="52" height="34" rx="11" fill="#e9f2ff"/><circle cx="38" cy="48" r="3" fill="#172b4d"/><circle cx="58" cy="48" r="3" fill="#172b4d"/><path d="M42 56c3 3 9 3 12 0" fill="none" stroke="#172b4d" strokeWidth="3" strokeLinecap="round"/><path d="M30 80v5m36-5v5" stroke="#172b4d" strokeWidth="5" strokeLinecap="round"/></svg>; }
+function Onboarding({ onCreated }: { onCreated(): Promise<void> }) {
+  const [step, setStep] = useState(0), [purpose, setPurpose] = useState<SetupPreferences["purpose"]>("personal"), [goals, setGoals] = useState<string[]>(["transactions"]), [error, setError] = useState(""), [busy, setBusy] = useState(false);
+  const [name, setName] = useState(""), [currency, setCurrency] = useState("LKR"), [locale, setLocale] = useState(navigator.language || "en-US"), [timezone, setTimezone] = useState(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"), [fiscal, setFiscal] = useState(1);
+  const finish = async (demo = false) => { setBusy(true); setError(""); try {
+    const workspace = demo ? unwrap(await window.ledgerApi.workspaces.createDemo()) : unwrap(await window.ledgerApi.workspaces.create({ name: name.trim(), locale, currency, timezone, fiscalYearStartMonth: fiscal }));
+    saveSetup(workspace.id, { purpose, goals }); await onCreated(); useLedgerStore.getState().setWorkspace(workspace.id);
+  } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not create workspace"); } finally { setBusy(false); } };
+  return <main className="auth-page onboarding"><Dialog.Root open><Dialog.Portal><Dialog.Overlay className="modal-overlay"/><Dialog.Content className="modal setup-modal" onEscapeKeyDown={(event)=>event.preventDefault()} onInteractOutside={(event)=>event.preventDefault()}>
+    <div className="setup-heading"><Buddy/><div><Dialog.Title>{step === 0 ? "Make TrackBuddy yours" : step === 1 ? "What would you like to do?" : "Create your first workspace"}</Dialog.Title><Dialog.Description>{step === 0 ? "A private place to understand your money, saved on this device." : step === 1 ? "Choose your priorities. You can change these later." : "Keep a set of accounts and transactions together."}</Dialog.Description></div></div>
+    <p className="setup-progress">Step {step + 1} of 3</p>
+    {step === 0 && <fieldset className="setup-options"><legend>How will you use TrackBuddy?</legend>{([['personal','Personal finances'],['business','Business finances']] as const).map(([id,label])=><label className="setup-choice" key={id}><input type="radio" checked={purpose===id} onChange={()=>setPurpose(id)}/><span><strong>{label}</strong><small>{id==='personal'?'Keep everyday spending and income in view.':'Follow income, expenses, invoices, and bills.'}</small></span></label>)}</fieldset>}
+    {step === 1 && <fieldset className="setup-options"><legend>Main uses</legend>{goalChoices.map(([id,label])=><label className="setup-choice" key={id}><input type="checkbox" checked={goals.includes(id)} onChange={(event)=>setGoals(event.target.checked?[...goals,id]:goals.filter((item)=>item!==id))}/><span>{label}</span></label>)}</fieldset>}
+    {step === 2 && <div className="form-grid"><Field label="Workspace name"><Input value={name} onChange={(event)=>setName(event.target.value)} placeholder={purpose==='personal'?'My finances':'My business'} autoFocus/></Field><Field label="Currency"><Select value={currency} onChange={(event)=>setCurrency(event.target.value)}>{['LKR','USD','EUR','GBP','INR','AUD','CAD','JPY'].map((item)=><option key={item}>{item}</option>)}</Select></Field><Field label="Locale"><Input value={locale} onChange={(event)=>setLocale(event.target.value)}/></Field><Field label="Timezone"><Input value={timezone} onChange={(event)=>setTimezone(event.target.value)}/></Field><Field label="Fiscal year starts"><Select value={fiscal} onChange={(event)=>setFiscal(Number(event.target.value))}>{Array.from({length:12},(_,i)=><option key={i+1} value={i+1}>{new Intl.DateTimeFormat('en',{month:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2024,i,1)))}</option>)}</Select></Field></div>}
+    {error && <div className="form-error" role="alert">{error}</div>}
+    <div className="setup-actions">{step > 0 ? <Button variant="secondary" onClick={()=>setStep(step-1)}>Back</Button> : <Button variant="secondary" disabled={busy} onClick={()=>void finish(true)}>Explore sample data</Button>}{step < 2 ? <Button onClick={()=>setStep(step+1)}>Continue</Button> : <Button disabled={busy || !name.trim() || !locale.trim() || !timezone.trim()} onClick={()=>void finish()}>{busy?'Creating...':'Create workspace'}</Button>}</div>
+    {step === 0 && <p className="setup-note">The sample is separate from your real finances.</p>}
+  </Dialog.Content></Dialog.Portal></Dialog.Root></main>;
+}
 function PageHeader({
   eyebrow,
   title,
@@ -2794,7 +2775,10 @@ function SettingsPage({ workspace }: { workspace: Workspace }) {
   const [status, setStatus] = useState<{ helloEnrolled: boolean }>(),
     [available, setAvailable] = useState(false),
     [message, setMessage] = useState(""),
-    [theme, setTheme] = useState<AppTheme>("vercel");
+    [theme, setTheme] = useState<AppTheme>("vercel"),
+    [setup, setSetup] = useState(() => readSetup(workspace.id)),
+    [isDemo, setIsDemo] = useState(false);
+  useEffect(() => { setSetup(readSetup(workspace.id)); void window.ledgerApi.workspaces.isDemo(workspace.id).then((result) => { if (result.ok) setIsDemo(result.data); }); }, [workspace.id]);
   useEffect(() => {
     void window.ledgerApi.auth.status().then((result) => {
       if (result.ok) setStatus(result.data);
@@ -2827,6 +2811,8 @@ function SettingsPage({ workspace }: { workspace: Workspace }) {
         description="Workspace defaults and application access."
       />
       <div className="two-column">
+        <Card><h2>Your priorities</h2><p className="muted">Selected sections appear first in the sidebar. All sections remain available.</p><Field label="Use"><Select value={setup.purpose} onChange={(event)=>{const next={...setup,purpose:event.target.value as SetupPreferences["purpose"]};setSetup(next);saveSetup(workspace.id,next)}}><option value="personal">Personal</option><option value="business">Business</option></Select></Field><div className="setup-options">{goalChoices.map(([id,label])=><label className="setup-choice" key={id}><input type="checkbox" checked={setup.goals.includes(id)} onChange={(event)=>{const next={...setup,goals:event.target.checked?[...setup.goals,id]:setup.goals.filter((item)=>item!==id)};setSetup(next);saveSetup(workspace.id,next)}}/>{label}</label>)}</div></Card>
+        <Card><h2>Sample workspace</h2><p className="muted">Explore example transactions in a separate workspace.</p>{isDemo ? <Button variant="danger" onClick={()=>{if(window.confirm("Remove this sample workspace and everything in it?")) void window.ledgerApi.workspaces.removeDemo(workspace.id).then(async (result)=>{if(result.ok){localStorage.removeItem(preferencesKey(workspace.id));await useLedgerStore.getState().loadWorkspaces()}else setMessage(result.error.message)})}}>Remove sample workspace</Button> : <Button variant="secondary" onClick={()=>void window.ledgerApi.workspaces.createDemo().then(async (result)=>{if(result.ok){await useLedgerStore.getState().loadWorkspaces();useLedgerStore.getState().setWorkspace(result.data.id)}else setMessage(result.error.message)})}>Open sample workspace</Button>}{message && <p role="status">{message}</p>}</Card>
         <Card>
           <h2>Appearance</h2>
           <p className="muted">Choose a theme for this device.</p>

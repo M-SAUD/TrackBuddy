@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import started from 'electron-squirrel-startup';
-import { app, BrowserWindow, net, protocol, session } from 'electron';
+import { app, BrowserWindow, dialog, net, protocol, session } from 'electron';
 import { openDatabase, closeDatabase } from './db/client';
 import { AttachmentsService } from './services/attachments.service';
 import { authService } from './services/auth.service';
@@ -46,7 +46,8 @@ async function createWindow() {
 }
 
 app.whenReady().then(async () => {
-  openDatabase(app.getPath('userData')); authService.initialize();
+  try { openDatabase(app.getPath('userData')); } catch (error) { dialog.showErrorBox('TrackBuddy could not open your data', error instanceof Error ? error.message : 'Your data has not been changed.'); app.quit(); return; }
+  authService.initialize();
   const devOrigin = MAIN_WINDOW_VITE_DEV_SERVER_URL ? new URL(MAIN_WINDOW_VITE_DEV_SERVER_URL).origin : APP_ORIGIN;
   authService.configureWebAuthn(devOrigin);
   if (!MAIN_WINDOW_VITE_DEV_SERVER_URL) await registerLocalHttps();

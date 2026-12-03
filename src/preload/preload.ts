@@ -4,7 +4,7 @@ import type { LedgerApi } from '../shared/types';
 const invoke = <T>(channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args) as Promise<T>;
 const api: LedgerApi = {
   system: { status: () => invoke('system:status'), minimize: () => invoke('system:minimize'), toggleMaximize: () => invoke('system:toggle-maximize'), close: () => invoke('system:close') },
-  workspaces: { list: () => invoke('workspaces:list'), create: (input) => invoke('workspaces:create', input) },
+  workspaces: { list: () => invoke('workspaces:list'), create: (input) => invoke('workspaces:create', input), createDemo: () => invoke('workspaces:create-demo'), isDemo: (id) => invoke('workspaces:is-demo', id), removeDemo: (id) => invoke('workspaces:remove-demo', id) },
   accounts: { list: (workspaceId, includeArchived) => invoke('accounts:list', workspaceId, includeArchived), create: (input) => invoke('accounts:create', input), update: (id, input) => invoke('accounts:update', id, input), adjustBalance: (id, input) => invoke('accounts:adjust-balance', id, input), archive: (id, value) => invoke('accounts:archive', id, value), delete: (id) => invoke('accounts:delete', id), detail: (id) => invoke('accounts:detail', id) },
   categories: { list: (workspaceId, includeArchived) => invoke('categories:list', workspaceId, includeArchived), create: (input) => invoke('categories:create', input), update: (id, input) => invoke('categories:update', id, input), archive: (id, value) => invoke('categories:archive', id, value), delete: (id) => invoke('categories:delete', id) },
   contacts: { list: (workspaceId) => invoke('contacts:list', workspaceId), create: (input) => invoke('contacts:create', input) },

@@ -1004,3 +1004,19 @@ html[data-theme="dark"] .modal {
 .input {
   border-radius: 8px;
 }
+
+/* First-run setup inherits the app's restrained blue and neutral system. */
+.setup-modal { width: min(620px, calc(100vw - 40px)); padding: 32px; border-radius: 12px; }
+.setup-heading { display: flex; gap: 20px; align-items: center; }
+.setup-heading h2 { font-size: 1.5rem; line-height: 1.2; }
+.setup-heading p, .setup-note { color: var(--muted); line-height: 1.5; margin-top: 8px; }
+.buddy { width: 76px; height: 76px; flex: 0 0 76px; }
+.setup-progress { font-size: .8rem; color: var(--muted); margin: 24px 0 12px; }
+.setup-options { border: 0; padding: 0; margin: 16px 0; display: grid; gap: 8px; }
+.setup-options legend { font-weight: 600; margin-bottom: 10px; }
+.setup-choice { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 8px; padding: 12px; cursor: pointer; }
+.setup-choice:has(input:checked) { border-color: var(--brand); background: var(--soft); }
+.setup-choice input { accent-color: var(--brand); }
+.setup-actions { display: flex; justify-content: space-between; gap: 12px; margin-top: 24px; }
+.setup-note { font-size: .8rem; }
+.setup-modal .form-error { margin-top: 16px; }

@@ -1,3 +1,5 @@
+> Historical record: the v1 reset described below has been superseded. Current versions stop without deleting v1 data; migration remains pending.
+
 # Elite Auto Care Ledger — Account and UI Redesign Progress
 
 Last updated: 2026-08-16
