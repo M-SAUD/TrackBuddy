@@ -1,0 +1,15 @@
+name = "trackbuddy-private-test"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = false
+
+[vars]
+ACCESS_TEAM_DOMAIN = "https://REPLACE.cloudflareaccess.com"
+ACCESS_AUDIENCE = "REPLACE_WITH_ACCESS_APPLICATION_AUDIENCE"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "trackbuddy-private-test"
+database_id = "REPLACE_WITH_DATABASE_ID"
+
+# R2 is deliberately not bound until encrypted upload and quota enforcement exist.

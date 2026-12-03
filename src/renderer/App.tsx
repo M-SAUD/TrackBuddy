@@ -39,6 +39,7 @@ import {
 } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as Dialog from "@radix-ui/react-dialog";
+import Decimal from "decimal.js";
 import {
   Bar,
   BarChart,
@@ -521,6 +522,8 @@ function LedgerApplication({ onLocked }: { onLocked(): Promise<void> }) {
                 page={page}
                 workspace={workspace}
                 onAccountOpen={() => setAccountOpen(true)}
+                onTransactionOpen={(type) => setQuickType(type)}
+                onCategoriesOpen={() => go("categories")}
                 onDetail={setDetailId}
               />
             )}
@@ -605,14 +608,18 @@ function PageContent({
   page,
   workspace,
   onAccountOpen,
+  onTransactionOpen,
+  onCategoriesOpen,
   onDetail,
 }: {
   page: Page;
   workspace: Workspace;
   onAccountOpen(): void;
+  onTransactionOpen(type: "income" | "expense"): void;
+  onCategoriesOpen(): void;
   onDetail(id: string): void;
 }) {
-  if (page === "dashboard") return <Dashboard workspace={workspace} />;
+  if (page === "dashboard") return <Dashboard workspace={workspace} onAccountOpen={onAccountOpen} onTransactionOpen={onTransactionOpen} onCategoriesOpen={onCategoriesOpen} />;
   if (page === "transactions") return <Transactions workspace={workspace} />;
   if (page === "accounts")
     return (
@@ -687,8 +694,8 @@ function PageHeader({
     </div>
   );
 }
-function Dashboard({ workspace }: { workspace: Workspace }) {
-  const { dashboard: storedDashboard, refresh, loading, transactions } = useLedgerStore(),
+function Dashboard({ workspace, onAccountOpen, onTransactionOpen, onCategoriesOpen }: { workspace: Workspace; onAccountOpen(): void; onTransactionOpen(type: "income" | "expense"): void; onCategoriesOpen(): void }) {
+  const { dashboard: storedDashboard, refresh, loading, transactions, accounts, categories: workspaceCategories } = useLedgerStore(),
     [dashboard, setDashboard] = useState(storedDashboard),
     [period, setPeriod] = useState("this-month"),
     [range, setRange] = useState(() => dashboardPeriod("this-month")),
@@ -697,26 +704,20 @@ function Dashboard({ workspace }: { workspace: Workspace }) {
     [rangeError, setRangeError] = useState(""),
     [dashboardLoading, setDashboardLoading] = useState(false),
     [customOpen, setCustomOpen] = useState(false),
-    chart = useMemo(
-      () =>
-        ["income", "expenses"].flatMap((key) =>
-          (dashboard?.[key as "income" | "expenses"] ?? []).map((section) => ({
-            name: `${key === "income" ? "Income" : "Expense"} ${section.currency}`,
-            amount: Number(section.total),
-          })),
-        ),
-      [dashboard],
-    );
-  const categories = (kind: "income" | "expenses") =>
-    (dashboard?.[kind] ?? [])
-      .flatMap((section) =>
-        section.rows.map((row) => ({
-          ...row,
-          currency: section.currency,
-          amount: Number(row.amount),
-        })),
-      )
-      .sort((a, b) => b.amount - a.amount);
+    chartGroups = useMemo(() => {
+      const grouped = new Map<string, Array<{name: string; amount: number}>>();
+      for (const kind of ["income", "expenses"] as const) {
+        for (const section of dashboard?.[kind] ?? []) {
+          const rows = grouped.get(section.currency) ?? [];
+          rows.push({ name: kind === "income" ? "Income" : "Expenses", amount: Number(section.total) });
+          grouped.set(section.currency, rows);
+        }
+      }
+      return [...grouped];
+    }, [dashboard]);
+  const hasAccount = accounts.some((account) => account.workspaceId === workspace.id && !account.isArchived);
+  const hasEntry = transactions.some((entry) => entry.workspaceId === workspace.id && !entry.deletedAt && (entry.type === "income" || entry.type === "expense" || entry.type === "transfer"));
+  const firstCategory = workspaceCategories.find((category) => category.workspaceId === workspace.id && !category.isArchived && (category.kind === "expense" || category.kind === "income"));
   useEffect(() => {
     let active = true;
     setDashboard(undefined);
@@ -737,24 +738,18 @@ function Dashboard({ workspace }: { workspace: Workspace }) {
     if (!customFrom || !customTo || customFrom > customTo) { setRangeError("Choose a complete date range where From is not after To."); return; }
     setPeriod("custom"); setRange({ from: customFrom, to: customTo }); setCustomOpen(false); setRangeError("");
   };
-  const pieDataFor = (kind: "income" | "expenses") => {
-    const rows = categories(kind),
-      topRows = rows.slice(0, 5),
-      otherAmount = rows.slice(5).reduce((sum, row) => sum + row.amount, 0);
-    return otherAmount
-      ? [
-          ...topRows,
-          {
-            id: "other",
-            name: "Other",
-            amount: otherAmount,
-            currency: rows[0]?.currency ?? workspace.currency,
-          },
-        ]
-      : topRows;
+  const pieDataFor = (section: NonNullable<typeof dashboard>["income"][number]) => {
+    const rows = section.rows.map((row) => ({ ...row, currency: section.currency, amount: Number(row.amount) })).sort((a, b) => b.amount - a.amount);
+    const topRows = rows.slice(0, 5), otherAmount = rows.slice(5).reduce((sum, row) => sum + row.amount, 0);
+    return otherAmount ? [...topRows, { id: "other", name: "Other", amount: otherAmount, currency: section.currency }] : topRows;
   };
   return (
     <>
+      {!loading && !hasEntry && <section className="getting-started" aria-labelledby="getting-started-title">
+        <div><h2 id="getting-started-title">{hasAccount ? "Record your first transaction" : "Start with an account"}</h2>
+          <p>{hasAccount ? "Add income or an expense to see your activity and balance here." : "Add a bank or cash account so you can record income and expenses."}</p></div>
+        {!hasAccount ? <Button onClick={onAccountOpen}>Add an account</Button> : firstCategory ? <Button onClick={() => onTransactionOpen(firstCategory.kind)}>Record a transaction</Button> : <Button onClick={onCategoriesOpen}>Create a category</Button>}
+      </section>}
       <div className="dashboard-toolbar">
         <div className="dashboard-periods" role="group" aria-label="Dashboard date range">
           {[["this-month", "This month"], ["last-month", "Last month"], ["this-year", "This year"], ["last-six-months", "Last 6 months"]].map(([key, label]) => <Button key={key} type="button" variant={period === key ? "primary" : "secondary"} onClick={() => selectPeriod(key!)}>{label}</Button>)}
@@ -788,9 +783,10 @@ function Dashboard({ workspace }: { workspace: Workspace }) {
               <h2>Income and spending</h2>
             </div>
           </div>
-          {chart.length ? (
-            <div className="chart">
-              <ResponsiveContainer>
+          {chartGroups.length ? chartGroups.map(([currency, chart]) => (
+            <div key={currency} className="currency-chart">
+              <h3>{currency}</h3>
+              <div className="chart"><ResponsiveContainer>
                 <BarChart data={chart}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} />
                   <XAxis dataKey="name" />
@@ -798,9 +794,9 @@ function Dashboard({ workspace }: { workspace: Workspace }) {
                   <Tooltip />
                   <Bar dataKey="amount" fill="#0c66e4" radius={[6, 6, 0, 0]} />
                 </BarChart>
-              </ResponsiveContainer>
+              </ResponsiveContainer></div>
             </div>
-          ) : (
+          )) : (
             <Empty
               title="No activity yet"
               text="Add a transaction to populate this chart."
@@ -838,46 +834,28 @@ function Dashboard({ workspace }: { workspace: Workspace }) {
       </div>
       <div className="dashboard-grid category-charts">
         {(["income", "expenses"] as const).map((kind) => {
-          const pieData = pieDataFor(kind),
-            colors = ["#0c66e4", "#36b37e", "#6554c0", "#ff8b00", "#e044a7", "#6b778c"],
-            total = pieData.reduce((sum, row) => sum + row.amount, 0),
-            title = kind === "income" ? "Income by category" : "Spending by category";
-          return (
-            <Card key={kind} className="pie-card">
-              <div className="card-title">
-                <div>
-                  <span>CATEGORY SHARE</span>
-                  <h2>{title}</h2>
-                </div>
-              </div>
-              {pieData.length ? (
-                <>
-                  <p className="sr-only">
-                    {title}. {pieData.length} categories, totaling {total}.
-                  </p>
-                  <div className="pie-chart">
-                    <ResponsiveContainer>
-                      <PieChart>
-                        <Pie data={pieData} dataKey="amount" nameKey="name" innerRadius="58%" outerRadius="80%" paddingAngle={2}>
-                          {pieData.map((row, index) => <Cell key={row.id} fill={colors[index]} />)}
-                        </Pie>
-                        <Tooltip formatter={(amount, name) => [new Intl.NumberFormat("en-LK", { style: "currency", currency: pieData[0]?.currency ?? workspace.currency }).format(Number(amount)), name]} />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  </div>
-                  <div className="pie-breakdown">
-                    {pieData.map((row, index) => (
-                      <div key={row.id}>
-                        <i style={{ backgroundColor: colors[index] }} />
-                        <span>{row.name} <small>{Math.round((row.amount / (total || 1)) * 100)}%</small></span>
-                        <Money value={String(row.amount)} currency={row.currency} />
-                      </div>
-                    ))}
-                  </div>
-                </>
-              ) : <Empty title="No category activity" text={`Post ${kind === "income" ? "income" : "expense"} entries to see this breakdown.`} />}
-            </Card>
-          );
+          const sections = dashboard?.[kind] ?? [], title = kind === "income" ? "Income by category" : "Spending by category";
+          const colors = ["#0c66e4", "#36b37e", "#6554c0", "#ff8b00", "#e044a7", "#6b778c"];
+          return <Card key={kind} className="pie-card"><div className="card-title"><h2>{title}</h2></div>
+            {sections.length ? sections.map((section) => {
+              const pieData = pieDataFor(section), total = pieData.reduce((sum, row) => sum + row.amount, 0);
+              return <div className="currency-chart" key={section.currency}>
+                <h3>{section.currency}</h3>
+                <p className="sr-only">{title} in {section.currency}. {pieData.length} categories, totaling {total}.</p>
+                <div className="pie-chart"><ResponsiveContainer><PieChart>
+                  <Pie data={pieData} dataKey="amount" nameKey="name" innerRadius="58%" outerRadius="80%" paddingAngle={2}>
+                    {pieData.map((row, index) => <Cell key={row.id} fill={colors[index]} />)}
+                  </Pie>
+                  <Tooltip formatter={(amount, name) => [new Intl.NumberFormat(undefined, { style: "currency", currency: section.currency }).format(Number(amount)), name]} />
+                </PieChart></ResponsiveContainer></div>
+                <div className="pie-breakdown">{pieData.map((row, index) => <div key={row.id}>
+                  <i style={{ backgroundColor: colors[index] }} />
+                  <span>{row.name} <small>{Math.round((row.amount / (total || 1)) * 100)}%</small></span>
+                  <Money value={String(row.amount)} currency={section.currency} />
+                </div>)}</div>
+              </div>;
+            }) : <Empty title="No category activity" text={`Post ${kind === "income" ? "income" : "expense"} entries to see this breakdown.`} />}
+          </Card>;
         })}
       </div>
     </>
@@ -927,8 +905,8 @@ function Transactions({ workspace }: { workspace: Workspace }) {
         .toLowerCase()
         .includes(search.toLowerCase()),
     ),
-    income=visible.filter((entry)=>entry.type==='income').reduce((sum,entry)=>sum+Number(entry.amount),0),
-    expenses=visible.filter((entry)=>entry.type==='expense').reduce((sum,entry)=>sum+Number(entry.amount),0),
+    totals=visible.filter((entry)=>!entry.deletedAt && (entry.type==='income' || entry.type==='expense')).reduce<Record<string,{income:Decimal;expenses:Decimal}>>((result,entry)=>{const total=result[entry.currency]??{income:new Decimal(0),expenses:new Decimal(0)};if(entry.type==='income')total.income=total.income.plus(entry.amount);else total.expenses=total.expenses.plus(entry.amount);result[entry.currency]=total;return result},{}),
+    summary=Object.entries(totals).length ? Object.entries(totals) : [[workspace.currency,{income:new Decimal(0),expenses:new Decimal(0)}]] as Array<[string,{income:Decimal;expenses:Decimal}]>,
     groups = Object.entries(
       visible.reduce<Record<string, JournalEntry[]>>((result, entry) => {
         (result[entry.date] ??= []).push(entry);
@@ -962,7 +940,10 @@ function Transactions({ workspace }: { workspace: Workspace }) {
           </Button>
         }
       />
-      <div className="transaction-summary" aria-label="Transaction period summary"><div><span>Income</span><strong><Money value={String(income)} currency={workspace.currency} tone="income"/></strong></div><div><span>Expenses</span><strong><Money value={String(expenses)} currency={workspace.currency} tone="expense"/></strong></div><div className={income-expenses<0?'negative-flow':''}><span>Net flow</span><strong><Money value={String(income-expenses)} currency={workspace.currency} tone="net"/></strong></div></div>
+      <div aria-label="Transaction period summary">{summary.map(([currency,total]) => <section key={currency} aria-label={`${currency} summary`}>
+        {summary.length > 1 && <h2 className="summary-currency">{currency}</h2>}
+        <div className="transaction-summary"><div><span>Income</span><strong><Money value={total.income.toString()} currency={currency} tone="income"/></strong></div><div><span>Expenses</span><strong><Money value={total.expenses.toString()} currency={currency} tone="expense"/></strong></div><div className={total.income.minus(total.expenses).isNegative()?'negative-flow':''}><span>Net flow</span><strong><Money value={total.income.minus(total.expenses).toString()} currency={currency} tone="net"/></strong></div></div>
+      </section>)}</div>
       <Card>
         <div className="table-tools">
           <div className="search">
@@ -2777,7 +2758,9 @@ function SettingsPage({ workspace }: { workspace: Workspace }) {
     [message, setMessage] = useState(""),
     [theme, setTheme] = useState<AppTheme>("vercel"),
     [setup, setSetup] = useState(() => readSetup(workspace.id)),
-    [isDemo, setIsDemo] = useState(false);
+    [isDemo, setIsDemo] = useState(false),
+    [backupBusy, setBackupBusy] = useState(false),
+    [backupMessage, setBackupMessage] = useState("");
   useEffect(() => { setSetup(readSetup(workspace.id)); void window.ledgerApi.workspaces.isDemo(workspace.id).then((result) => { if (result.ok) setIsDemo(result.data); }); }, [workspace.id]);
   useEffect(() => {
     void window.ledgerApi.auth.status().then((result) => {
@@ -2811,6 +2794,16 @@ function SettingsPage({ workspace }: { workspace: Workspace }) {
         description="Workspace defaults and application access."
       />
       <div className="two-column">
+        <Card>
+          <h2>Local backup</h2>
+          <p className="muted">Back up all workspaces and attachments to a folder you choose. The backup is not encrypted, so store it somewhere secure.</p>
+          <p className="muted">Restoring replaces current data and the PIN with those in the backup. TrackBuddy will ask for confirmation and restart.</p>
+          <div className="backup-actions">
+            <Button disabled={backupBusy} onClick={() => { setBackupBusy(true); setBackupMessage(""); void window.ledgerApi.backup.create().then((result) => { if (!result.ok) setBackupMessage(result.error.message); else if (result.data) setBackupMessage(`Backup saved to ${result.data}`); }).catch(() => setBackupMessage("Could not create the backup. Try again.")).finally(() => setBackupBusy(false)); }}>Create backup</Button>
+            <Button variant="secondary" disabled={backupBusy} onClick={() => { setBackupBusy(true); setBackupMessage(""); void window.ledgerApi.backup.restore().then((result) => { if (!result.ok) setBackupMessage(result.error.message); }).catch(() => setBackupMessage("Could not restore the backup. Try again.")).finally(() => setBackupBusy(false)); }}>Restore backup</Button>
+          </div>
+          {backupMessage && <p role="status" className="backup-message">{backupMessage}</p>}
+        </Card>
         <Card><h2>Your priorities</h2><p className="muted">Selected sections appear first in the sidebar. All sections remain available.</p><Field label="Use"><Select value={setup.purpose} onChange={(event)=>{const next={...setup,purpose:event.target.value as SetupPreferences["purpose"]};setSetup(next);saveSetup(workspace.id,next)}}><option value="personal">Personal</option><option value="business">Business</option></Select></Field><div className="setup-options">{goalChoices.map(([id,label])=><label className="setup-choice" key={id}><input type="checkbox" checked={setup.goals.includes(id)} onChange={(event)=>{const next={...setup,goals:event.target.checked?[...setup.goals,id]:setup.goals.filter((item)=>item!==id)};setSetup(next);saveSetup(workspace.id,next)}}/>{label}</label>)}</div></Card>
         <Card><h2>Sample workspace</h2><p className="muted">Explore example transactions in a separate workspace.</p>{isDemo ? <Button variant="danger" onClick={()=>{if(window.confirm("Remove this sample workspace and everything in it?")) void window.ledgerApi.workspaces.removeDemo(workspace.id).then(async (result)=>{if(result.ok){localStorage.removeItem(preferencesKey(workspace.id));await useLedgerStore.getState().loadWorkspaces()}else setMessage(result.error.message)})}}>Remove sample workspace</Button> : <Button variant="secondary" onClick={()=>void window.ledgerApi.workspaces.createDemo().then(async (result)=>{if(result.ok){await useLedgerStore.getState().loadWorkspaces();useLedgerStore.getState().setWorkspace(result.data.id)}else setMessage(result.error.message)})}>Open sample workspace</Button>}{message && <p role="status">{message}</p>}</Card>
         <Card>

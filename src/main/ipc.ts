@@ -1,11 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { ZodError } from 'zod';
 import type { AttachmentsService } from './services/attachments.service';
 import { authService } from './services/auth.service';
 import { getSqlite } from './db/client';
 import { reportCsv, reportPdf, reportXlsx } from './services/export.service';
+import { createLocalBackup, restoreLocalBackup } from './services/backup.service';
 import { DomainError, ledgerService } from './services/ledger.service';
 import type { Result } from '../shared/types';
 import type { AppTheme } from '../shared/types';
@@ -79,6 +80,20 @@ export function registerIpc(attachments: AttachmentsService, allowedOrigins: str
     if (target.canceled || !target.filePath) return null;
     const data = format === 'csv' ? reportCsv(report) : format === 'xlsx' ? await reportXlsx(report) : await reportPdf(report);
     const resolved = path.resolve(target.filePath); fs.writeFileSync(resolved, data); return resolved;
+  });
+  register('backup:create', async () => {
+    const selection = await dialog.showOpenDialog({ title: 'Choose where to save your local backup', properties: ['openDirectory', 'createDirectory'] });
+    if (selection.canceled || !selection.filePaths[0]) return null;
+    return createLocalBackup(app.getPath('userData'), selection.filePaths[0]);
+  });
+  register('backup:restore', async () => {
+    const selection = await dialog.showOpenDialog({ title: 'Choose a TrackBuddy backup folder', properties: ['openDirectory'] });
+    if (selection.canceled || !selection.filePaths[0]) return false;
+    const confirmation = await dialog.showMessageBox({ type: 'warning', buttons: ['Cancel', 'Restore backup'], defaultId: 0, cancelId: 0, title: 'Restore local backup?', message: 'Restore all workspaces from this backup?', detail: 'This replaces your current data and attachments. A copy of the current data will be kept in the app data folder. The app will restart, and you will need the PIN from the backup.' });
+    if (confirmation.response !== 1) return false;
+    restoreLocalBackup(app.getPath('userData'), selection.filePaths[0]);
+    setTimeout(() => { app.relaunch(); app.exit(0); }, 250);
+    return true;
   });
   register('audit:list', (_e, workspaceId) => ledgerService.listAudit(workspaceId));
   register('preferences:theme', () => (getTheme()));

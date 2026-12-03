@@ -6,10 +6,13 @@ import { openDatabase, closeDatabase } from './db/client';
 import { AttachmentsService } from './services/attachments.service';
 import { authService } from './services/auth.service';
 import { registerIpc } from './ipc';
+import { recoverInterruptedRestore } from './services/backup.service';
 
 const APP_HOST = 'elite-auto-care-ledger.invalid';
 const APP_ORIGIN = `https://${APP_HOST}`;
-if (started) app.quit();
+const singleInstance = !started && app.requestSingleInstanceLock();
+if (!singleInstance) app.quit();
+app.on('second-instance', () => { const window = BrowserWindow.getAllWindows()[0]; if (window) { if (window.isMinimized()) window.restore(); window.focus(); } });
 
 function rendererRoot() { return path.resolve(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}`); }
 
@@ -45,8 +48,8 @@ async function createWindow() {
   else await mainWindow.loadURL(APP_ORIGIN);
 }
 
-app.whenReady().then(async () => {
-  try { openDatabase(app.getPath('userData')); } catch (error) { dialog.showErrorBox('TrackBuddy could not open your data', error instanceof Error ? error.message : 'Your data has not been changed.'); app.quit(); return; }
+if (singleInstance) app.whenReady().then(async () => {
+  try { recoverInterruptedRestore(app.getPath('userData')); openDatabase(app.getPath('userData')); } catch (error) { dialog.showErrorBox('TrackBuddy could not open your data', error instanceof Error ? error.message : 'Your data has not been changed.'); app.quit(); return; }
   authService.initialize();
   const devOrigin = MAIN_WINDOW_VITE_DEV_SERVER_URL ? new URL(MAIN_WINDOW_VITE_DEV_SERVER_URL).origin : APP_ORIGIN;
   authService.configureWebAuthn(devOrigin);

@@ -20,9 +20,9 @@ test('packaged neutral workspace supports accounts, grouped transactions, edits,
   await expect(window.getByRole('heading',{name:'Create your first workspace'})).toBeVisible();
   await window.getByLabel('Workspace name').fill('E2E Workspace');await window.getByRole('button',{name:'Create workspace'}).click();
   await expect(window.getByRole('combobox').first()).toHaveText('E2E Workspace');
-  await window.getByRole('button',{name:'Accounts',exact:true}).click();await window.getByRole('button',{name:'Add account'}).click();
+  await expect(window.getByRole('heading',{name:'Start with an account'})).toBeVisible();await window.screenshot({path:'test-results/getting-started.png'});await window.getByRole('button',{name:'Add an account'}).click();
   await window.getByLabel('Name').fill('E2E Cash');await window.getByLabel('Opening amount').fill('100');await window.getByRole('button',{name:'Create account'}).click();
-  await expect(window.getByText('E2E Cash',{exact:true})).toBeVisible();
+  await expect(window.getByRole('heading',{name:'Record your first transaction'})).toBeVisible();
   await window.getByRole('button',{name:'Transactions',exact:true}).click();await window.getByRole('button',{name:'New transaction'}).click();
   await window.getByRole('textbox',{name:'Amount',exact:true}).fill('25');await window.getByLabel('From account').selectOption({index:1});await window.getByLabel('Category').click();await window.getByRole('button',{name:'Groceries / Food',exact:true}).click();await window.getByRole('button',{name:'Post transaction'}).click();
   await expect(window.getByText('Groceries / Food',{exact:true}).first()).toBeVisible();
@@ -38,4 +38,28 @@ test('sample workspace is separate and can be removed',async()=>{
  const data=fs.mkdtempSync(path.join(os.tmpdir(),'trackbuddy-demo-e2e-')),executablePath=path.resolve('out/Arham Ledger-win32-x64/arham-ledger.exe');
  const application=await electron.launch({executablePath,args:[`--user-data-dir=${data}`]});
  try {const window=await application.firstWindow();await window.getByLabel(/^PIN/).fill('2468');await window.getByLabel('Confirm PIN').fill('2468');await window.getByRole('button',{name:'Create PIN'}).click();await window.getByRole('button',{name:'Explore sample data'}).click();await expect(window.getByText('Sample income',{exact:true})).toBeVisible();await window.getByRole('button',{name:'Settings',exact:true}).click();window.on('dialog',(dialog)=>dialog.accept());await window.getByRole('button',{name:'Remove sample workspace'}).click();await expect(window.getByRole('heading',{name:'Make TrackBuddy yours'})).toBeVisible();} finally {await application.close();fs.rmSync(data,{recursive:true,force:true})}
+});
+
+
+test('keeps transaction summaries and category charts separate by currency', async()=>{
+ const data=fs.mkdtempSync(path.join(os.tmpdir(),'trackbuddy-currency-e2e-')),executablePath=path.resolve('out/Arham Ledger-win32-x64/arham-ledger.exe');
+ const application=await electron.launch({executablePath,args:[`--user-data-dir=${data}`]});
+ try {
+  const window=await application.firstWindow();
+  await window.getByLabel(/^PIN/).fill('2468');await window.getByLabel('Confirm PIN').fill('2468');await window.getByRole('button',{name:'Create PIN'}).click();await window.getByRole('button',{name:'Explore sample data'}).click();
+  await expect(window.getByText('Sample income',{exact:true})).toBeVisible();
+  await window.evaluate(async()=>{
+   const unwrap=<T>(result:{ok:true;data:T}|{ok:false;error:{message:string}}):T=>{if(!result.ok)throw new Error(result.error.message);return result.data};
+   const workspace=unwrap(await globalThis.window.ledgerApi.workspaces.list())[0]!;
+   const account=unwrap(await globalThis.window.ledgerApi.accounts.create({workspaceId:workspace.id,name:'Rupee account',type:'cash',currency:'LKR',openingAmount:'0'}));
+   const category=unwrap(await globalThis.window.ledgerApi.categories.list(workspace.id)).find(item=>item.kind==='expense')!;
+   unwrap(await globalThis.window.ledgerApi.transactions.create({workspaceId:workspace.id,date:new Date().toISOString().slice(0,10),type:'expense',amount:'7',fromAccountId:account.id,categoryId:category.id}));
+  });
+  await window.getByRole('button',{name:'Refresh',exact:true}).click();
+  const spending=window.locator('.pie-card').filter({has:window.getByRole('heading',{name:'Spending by category'})});
+  await expect(spending.getByRole('heading',{name:'USD',exact:true})).toBeVisible();await expect(spending.getByRole('heading',{name:'LKR',exact:true})).toBeVisible();
+  await window.getByRole('button',{name:'Transactions',exact:true}).click();
+  await expect(window.getByRole('region',{name:'USD summary'})).toContainText('85.00');
+  await expect(window.getByRole('region',{name:'LKR summary'})).toContainText('7.00');
+ } finally {await application.close();fs.rmSync(data,{recursive:true,force:true})}
 });
