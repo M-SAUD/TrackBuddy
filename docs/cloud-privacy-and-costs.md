@@ -6,14 +6,12 @@ Cloud backup is planned. It is not yet available to customers. Local use does no
 
 The desktop app must encrypt a consistent snapshot of the local database and its attachments before any upload. The intended design uses a random backup key protected separately by a backup password and a recovery key held by the customer. The service must never receive either secret or an unencrypted financial record. Losing both the password and recovery key means the encrypted backup cannot be recovered. An app PIN is not a backup encryption key and does not encrypt the local database.
 
-The repository contains an isolated encryption prototype with a 16 MiB limit. It is not connected to backups or the cloud service and does not support the planned 1 GB allowance. It needs streaming, lifecycle integration, recovery UX, and independent review.
-
 The server still handles metadata including account email, object sizes, timestamps, usage, and network logs. Limit collection and retention, avoid logging financial content or credentials, document deletion and subprocessors, and verify account isolation. Encryption cannot protect an unlocked or compromised device. Validate the cryptographic design, key lifecycle, threat model, and restore path with an independent security review before real customer data is accepted. Do not describe the service as end-to-end encrypted until its implementation and operational controls are verified.
 
 ## Product decisions
 
-- Planned price: USD 5 per month for optional cloud backup.
-- Initial allowance: 1 GB per account and 30 days of backup versions. Confirm how the latest backup, overdue subscriptions, cancellation, exports, deletion, and refunds are handled before selling.
+- Planned price: USD 9/month for Individual and USD 15 per user/month for Business with team access.
+- Initial allowance: 1 GB per personal or shared vault in the beta. Committed backup versions are retained until account deletion. Canceled accounts must reactivate to access backups and can still request deletion.
 - Email sign-in and manually approved test accounts are planned. Payments remain disabled until a gateway is selected.
 - Backup and restore are planned. Automatic multi-device sync is not part of the first release.
 - Customer-facing cloud service must remain disabled until encryption, authentication, account isolation, retention, restore, operations, and privacy notice are complete and verified.

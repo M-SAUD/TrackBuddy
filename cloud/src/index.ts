@@ -1,88 +1,53 @@
-import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
+﻿import { authorizeDesktop, desktopIdentity, redeemDesktop, teamIssuer } from './auth';
+import { backupRoute, deleteAccount, requiredVault, vaults } from './backups';
+import { ApiError, type Environment, type ReadyEnv, json, MAX_BYTES, notFound, PART_BYTES, reject } from './http';
+import { teamRoute } from './team';
+import type { JWTVerifyGetKey } from 'jose';
 
-interface AccountRow {
-  id: string;
-  email: string;
-  approved: number;
-}
+export type { Environment } from './http';
 
-interface Database {
-  prepare(query: string): {
-    bind(...values: string[]): { first<T>(): Promise<T | null> };
-  };
-}
-
-export interface Environment {
-  DB?: Database;
-  ACCESS_TEAM_DOMAIN?: string;
-  ACCESS_AUDIENCE?: string;
-}
-
-const jwksByIssuer = new Map<string, JWTVerifyGetKey>();
-const MAX_BYTES = 1_000_000_000;
-const RETENTION_DAYS = 30;
-
-function teamIssuer(value: string | undefined): string | undefined {
-  if (!value) return undefined;
-  try {
-    const parsed = new URL(value);
-    if (parsed.protocol !== 'https:' || parsed.port || parsed.username || parsed.password ||
-        parsed.pathname !== '/' || parsed.search || parsed.hash ||
-        !/^[a-z0-9-]+\.cloudflareaccess\.com$/.test(parsed.hostname)) return undefined;
-    return parsed.origin;
-  } catch {
-    return undefined;
-  }
-}
-
-function remoteKeys(issuer: string): JWTVerifyGetKey {
-  let keys = jwksByIssuer.get(issuer);
-  if (!keys) {
-    keys = createRemoteJWKSet(new URL(`${issuer}/cdn-cgi/access/certs`));
-    jwksByIssuer.set(issuer, keys);
-  }
-  return keys;
-}
-
-function json(body: object, status: number): Response {
-  return Response.json(body, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
-}
-
-/** Access tokens are independently verified even when the route is behind Cloudflare Access. */
-export async function handleRequest(request: Request, env: Environment, testKeys?: JWTVerifyGetKey): Promise<Response> {
-  const issuer = teamIssuer(env.ACCESS_TEAM_DOMAIN);
-  const audience = env.ACCESS_AUDIENCE?.trim();
-  if (!issuer || !audience || !env.DB) return json({ error: 'Service is not configured.' }, 503);
-
-  const token = request.headers.get('cf-access-jwt-assertion');
-  if (!token || token.length > 16_384) return json({ error: 'Unauthorized.' }, 401);
-  let email: string;
-  try {
-    const { payload } = await jwtVerify(token, testKeys ?? remoteKeys(issuer), {
-      issuer, audience, algorithms: ['RS256'], requiredClaims: ['exp', 'iat', 'sub', 'email'],
-    });
-    if (typeof payload.email !== 'string' || !payload.email.trim() || typeof payload.sub !== 'string' || !payload.sub) throw new Error('Missing identity');
-    email = payload.email.trim().toLowerCase();
-  } catch {
-    return json({ error: 'Unauthorized.' }, 401);
-  }
-
-  let account: AccountRow | null;
-  try {
-    account = await env.DB.prepare('SELECT id, email, approved FROM accounts WHERE email = ?').bind(email).first<AccountRow>();
-  } catch {
-    return json({ error: 'Service unavailable.' }, 503);
-  }
-  if (!account || account.approved !== 1) return json({ error: 'Unauthorized.' }, 401);
-
+async function route(request: Request, env: ReadyEnv, issuer: string, audience: string, testKeys?: JWTVerifyGetKey) {
   const path = new URL(request.url).pathname;
-  if (request.method === 'GET' && path === '/v1/account') {
-    return json({ accountId: account.id, cloudBackupAvailable: false, storageLimitBytes: MAX_BYTES, retentionDays: RETENTION_DAYS }, 200);
+  if (path === '/v1/desktop/authorize' && request.method === 'GET') return authorizeDesktop(request, env, issuer, audience, testKeys);
+  if (path === '/v1/desktop/session' && request.method === 'POST') return redeemDesktop(request, env);
+  const identity = await desktopIdentity(request, env);
+  const { account, sessionDigest } = identity;
+  if (path === '/v1/desktop/session' && request.method === 'DELETE') {
+    await env.DB.prepare('DELETE FROM desktop_sessions WHERE digest = ?').bind(sessionDigest!).run();
+    return json({ signedOut: true });
   }
-  if (path === '/v1/backups' || path.startsWith('/v1/backups/')) {
-    return json({ error: 'Cloud backup is not available yet.' }, 503);
+  if (path === '/v1/account' && request.method === 'DELETE') return deleteAccount(request, env, identity);
+  if (path === '/v1/account' && request.method === 'GET') {
+    return json({
+      accountId: account.id,
+      plan: account.plan,
+      cloudBackupAvailable: (await vaults(env, identity)).length > 0,
+      storageLimitBytes: MAX_BYTES,
+      partBytes: PART_BYTES,
+      retentionDays: null,
+      deleting: account.deleting_at !== null,
+    });
   }
-  return json({ error: 'Not found.' }, 404);
+  if (path === '/v1/vaults' && request.method === 'GET') return json({ vaults: await vaults(env, identity) });
+  if (account.deleting_at !== null) return reject(403, 'account_deleting', 'Account deletion is in progress.');
+  if (path.startsWith('/v1/team/')) return teamRoute(request, env, identity);
+  const match = path.match(/^\/v1\/vaults\/([A-Za-z0-9_-]{1,100})\/backups(?:\/([0-9a-f-]{36})(?:\/(complete|parts)(?:\/(\d{1,3}))?)?)?$/);
+  if (!match?.[1] || (match[3] === 'complete' && match[4])) return notFound();
+  const vault = await requiredVault(env, identity, match[1]);
+  return backupRoute(request, env, identity, vault, match[2], match[3], match[4]);
+}
+
+export async function handleRequest(request: Request, env: Environment, testKeys?: JWTVerifyGetKey): Promise<Response> {
+  const issuer = teamIssuer(env.ACCESS_TEAM_DOMAIN), audience = env.ACCESS_AUDIENCE?.trim();
+  if (!issuer || !audience || !env.DB || !env.BACKUPS || env.PRIVATE_BETA_ENABLED !== 'true') {
+    return json({ code: 'service_disabled', error: 'Private cloud beta is unavailable.' }, 503);
+  }
+  try {
+    return await route(request, { ...env, DB: env.DB, BACKUPS: env.BACKUPS }, issuer, audience, testKeys);
+  } catch (error) {
+    if (error instanceof ApiError) return json({ code: error.code, error: error.message }, error.status);
+    return json({ code: 'service_unavailable', error: 'Cloud service unavailable. Try again.' }, 503);
+  }
 }
 
 export default { fetch(request: Request, env: Environment) { return handleRequest(request, env); } };

@@ -1,13 +1,30 @@
-# Cloud backup foundation
+# TrackBuddy cloud backup private beta
 
-This is a private-test access boundary, not a backup service. Do not deploy it for customers or upload financial data. Backup endpoints intentionally return 503. No R2 bucket is bound, no subscriptions are charged, and no encrypted backup or recovery-key flow is implemented.
+The Worker implements private test entitlements for Individual and Business. The sample is disabled by default. Run the SQL and Worker tests locally with fictional data.
 
-The Worker verifies signed Cloudflare Access assertions, including issuer, audience, expiry, and email. It then checks a separately approved account in D1. It never trusts an email or account ID supplied by the caller. An approved tester can query `GET /v1/account` and see that backup is unavailable. All backup paths fail closed.
+```sh
+npm ci --prefix cloud
+npx vitest run --config cloud/vitest.config.ts
+```
 
-Run `npm ci --prefix cloud` and `npx vitest run --config cloud/vitest.config.ts` from the repository root. The example Wrangler file is intentionally non-deployable. Configure a private Access application with email one-time PIN and approved email policy, a real Access team domain and audience, and a D1 database before integration testing. The Electron authentication handoff has not been implemented.
+## Configuration
 
-Before enabling any data endpoint, implement and review client-side authenticated encryption and recovery keys; streaming uploads and atomic quota reservation; R2 and D1 consistency, cleanup, and 30-day retention; tenant-bound reads and deletes; restore and failure recovery; abuse controls; and integration tests against Cloudflare. The 1 GB and 30-day values returned by the account endpoint are planned limits, not enforced backup features. Email address, timestamp, object size, and other operating metadata may be visible to the service. Never log financial content, encryption material, or authentication tokens.
+Use a dedicated test hostname and private R2 bucket. Apply both D1 migrations. Set the Access team domain and application audience. Protect only `/v1/desktop/authorize` with a Cloudflare Access application using email one-time PIN and an explicit tester allowlist. Configure a short Access application session for account deletion reauthentication. Leave the session exchange and API routes outside the Access browser cookie requirement. Those routes use a one-time verifier exchange and expiring bearer sessions. Set `TRACKBUDDY_CLOUD_URL` to the HTTPS API origin before launching the packaged desktop app. Approve testers in D1 with stable URL-safe account IDs and lowercased email. Grant a plan using `plan`, `active`, and `seats`. Set `PRIVATE_BETA_ENABLED` to `true` only after verifying the staged configuration. Keep production disabled until the client integration and independent review are complete.
 
-Cloudflare Access email OTP is a practical private-test option. It is not a substitute for a customer-facing subscription and account lifecycle. Payment integration remains undecided.
+## Backup protocol
 
-References: [Access one-time PIN](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/), [validating Access JWTs](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/), [R2 Workers API](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/), and [D1 transactions](https://developers.cloudflare.com/d1/worker-api/d1-database/).
+- Desktop authorization uses a 90-second single-use code bound to the SHA-256 challenge. The browser returns it through `trackbuddy://cloud-auth`. The desktop submits the verifier to `POST /v1/desktop/session` and stores the returned session token in the main process. Session expiry is an epoch-millisecond timestamp.
+- `GET /v1/account` returns account status, plan, quota, part size, and null retention days. `GET /v1/vaults` lists accessible active vaults with role and vault kind.
+- `POST /v1/vaults/:vaultId/backups` reserves total ciphertext bytes and part count. Pass a stable, random `idempotencyKey` across reservation retries. The server allows up to 1,000,000,000 encrypted bytes in total per vault, including reservations. Store opaque bytes through `PUT .../:id/parts/:index`. Parts are zero-based, exactly 8 MiB except the last, and sent as `application/octet-stream`. Retrying the same bytes succeeds. Replacing a previously accepted part fails. `POST .../:id/complete` publishes a snapshot after all part receipts exist.
+- `GET /v1/vaults/:vaultId/backups` lists committed snapshots. Download using `GET .../:id/parts/:index`. Use `?state=uploading` to find recoverable reservations. An owner or the creating editor can discard a partial upload with `DELETE .../:id`. Deletion of a committed snapshot requires account deletion. Cancellation makes backup access unavailable until reactivation.
+- `DELETE /v1/account` requires a JSON confirmation of `DELETE ACCOUNT` and a sign-in assertion issued within the last five minutes. Requesting deletion locks the account and makes its vault inaccessible. Retry with a fresh sign-in if the server reports pending cleanup. Completion requires an empty R2 prefix and removes account metadata and sessions. The service can still process a transfer that was already in flight at revocation.
+
+## Team authorization
+
+A Business owner pays for their own seat and reserves each invited seat. The approved recipient accepts their invitation using `POST /v1/team/:vaultId/accept`. Owners can list, invite, change roles, and remove members through `/v1/team/:vaultId/members`. Recipients can list pending invitations through `GET /v1/team/invitations`. Invitations expire after seven days. Editors can upload and restore. Viewers can restore. The `key` routes carry only client-encrypted wrapping material. The client must authenticate the recipient public key and validate the key version before encrypting. Removing a member marks rotation required. The current beta rotation procedure clears existing grants, then the owner reissues invitations with the next version of the key. As with any client-side backup, revocation cannot recall previously downloaded copies.
+
+## Remaining before live use
+
+The mock R2 tests and SQLite migration tests do not exercise network interruption or provider lifecycle behavior. An abrupt Worker termination during a storage write may leave a persistent write reservation. While that reservation remains, cleanup fails closed. Add recovery reconciliation and verify hard interruptions on the Cloudflare staging deployment before accepting customer data. Real payments, billing-driven seat changes, an operator control plane, and independent security review remain pending. Do not enable customer-facing team access until the client implements and verifies key exchange, rotation, and recovery. Use test accounts and fictional data. Access provider logs may have their own retention policy and are managed outside the backup API.
+
+References: [Cloudflare Access JWT validation](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/), [R2 Workers API](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/), [D1 database API](https://developers.cloudflare.com/d1/worker-api/d1-database/).

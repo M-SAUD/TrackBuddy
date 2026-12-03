@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { acceptCloudCallback } from './services/cloud.service';
 import { pathToFileURL } from 'node:url';
 import started from 'electron-squirrel-startup';
 import { app, BrowserWindow, dialog, net, protocol, session } from 'electron';
@@ -12,7 +13,15 @@ const APP_HOST = 'elite-auto-care-ledger.invalid';
 const APP_ORIGIN = `https://${APP_HOST}`;
 const singleInstance = !started && app.requestSingleInstanceLock();
 if (!singleInstance) app.quit();
-app.on('second-instance', () => { const window = BrowserWindow.getAllWindows()[0]; if (window) { if (window.isMinimized()) window.restore(); window.focus(); } });
+if (singleInstance && app.isPackaged) app.setAsDefaultProtocolClient('trackbuddy');
+app.on('open-url', (event, url) => { event.preventDefault(); void acceptCloudCallback(url).catch(() => undefined); });
+app.on('second-instance', (_event, argv) => {
+  const callback = argv.find(argument => argument.startsWith('trackbuddy://cloud-auth'));
+  if (callback) void acceptCloudCallback(callback).catch(() => undefined);
+  const window = BrowserWindow.getAllWindows()[0];
+  if (window?.isMinimized()) window.restore();
+  window?.focus();
+});
 
 function rendererRoot() { return path.resolve(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}`); }
 

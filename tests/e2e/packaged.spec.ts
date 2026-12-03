@@ -20,6 +20,14 @@ test('packaged neutral workspace supports accounts, grouped transactions, edits,
   await expect(window.getByRole('heading',{name:'Create your first workspace'})).toBeVisible();
   await window.getByLabel('Workspace name').fill('E2E Workspace');await window.getByRole('button',{name:'Create workspace'}).click();
   await expect(window.getByRole('combobox').first()).toHaveText('E2E Workspace');
+  const nav = window.getByRole('navigation',{name:'Workspace tools'});
+  await expect(nav.getByRole('button',{name:'Budgets',exact:true})).toBeVisible();
+  await expect(nav.getByRole('button',{name:'Audit history',exact:true})).toHaveCount(0);
+  await window.getByText('More',{exact:true}).focus();
+  await window.keyboard.press('Enter');
+  await expect(nav.getByRole('button',{name:'Audit history',exact:true})).toBeVisible();
+  await window.keyboard.press('Enter');
+  await expect(window.getByRole('heading',{name:'Income and spending'})).toHaveCount(0);
   await expect(window.getByRole('heading',{name:'Start with an account'})).toBeVisible();await window.screenshot({path:'test-results/getting-started.png'});await window.getByRole('button',{name:'Add an account'}).click();
   await window.getByLabel('Name').fill('E2E Cash');await window.getByLabel('Opening amount').fill('100');await window.getByRole('button',{name:'Create account'}).click();
   await expect(window.getByRole('heading',{name:'Record your first transaction'})).toBeVisible();
@@ -31,6 +39,11 @@ test('packaged neutral workspace supports accounts, grouped transactions, edits,
   await expect(window.getByRole('heading',{name:'E2E Cash'})).toBeVisible();await expect(window.getByText(/70\.00/).first()).toBeVisible();
   expect(fs.existsSync(path.join(data,'elite-ledger.sqlite'))).toBe(true);
   await application.close();application=await electron.launch({executablePath,args:[`--user-data-dir=${data}`]});window=await application.firstWindow();await window.getByLabel('PIN').fill('2468');await window.getByRole('button',{name:'Unlock'}).click();await expect(window.getByRole('combobox').first()).toHaveText('E2E Workspace');
+  await window.getByRole('button',{name:'Settings',exact:true}).click();
+  const cloud = window.getByRole('region',{name:'Cloud backup'});
+  await expect(cloud).toContainText('$9 USD per month');
+  await expect(cloud).toContainText('$15 USD per user per month');
+  await expect(cloud).toContainText('Cloud plans are upcoming');
  }finally{await application.close().catch(()=>undefined);fs.rmSync(data,{recursive:true,force:true})}
 });
 

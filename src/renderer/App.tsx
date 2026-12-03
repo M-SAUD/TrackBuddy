@@ -72,6 +72,7 @@ import {
   registerWithPlatformAuthenticator,
 } from "./lib/webauthn";
 import { useLedgerStore } from "./store";
+import { CloudBackupPanel } from "./components/CloudBackupPanel";
 import {
   ActionItem,
   ActionMenu,
@@ -370,6 +371,7 @@ function LedgerApplication({ onLocked }: { onLocked(): Promise<void> }) {
     } = useLedgerStore(),
     [page, setPage] = useState<Page>("dashboard"),
     [menuOpen, setMenuOpen] = useState(false),
+    [moreOpen, setMoreOpen] = useState(false),
     [accountOpen, setAccountOpen] = useState(false),
     [workspaceOpen, setWorkspaceOpen] = useState(false),
     [quickType, setQuickType] = useState<"income" | "expense" | "transfer">(),
@@ -403,9 +405,17 @@ function LedgerApplication({ onLocked }: { onLocked(): Promise<void> }) {
   void setupVersion;
   const setup = readSetup(workspace.id);
   const priority = new Set(["dashboard", "transactions", "accounts", ...setup.goals]);
-  nav.sort((a,b) => Number(priority.has(b[0])) - Number(priority.has(a[0])));
+  const primaryNav = nav.filter(([id]) => priority.has(id));
+  const secondaryNav = nav.filter(([id]) => !priority.has(id));
+  const renderNavItem = ([id, label, icon]: [Page, string, ReactNode]) => (
+    <button key={id} type="button" className={page === id ? "active" : undefined}
+      aria-current={page === id ? "page" : undefined} onClick={() => go(id)}>
+      {icon}{label}
+    </button>
+  );
   const go = (next: Page) => {
     setPage(next);
+    if (secondaryNav.some(([id]) => id === next)) setMoreOpen(true);
     setDetailId(undefined);
     setMenuOpen(false);
   };
@@ -423,19 +433,16 @@ function LedgerApplication({ onLocked }: { onLocked(): Promise<void> }) {
               <span>{setup.purpose === "business" ? "Business finances" : "Personal finances"}</span>
             </div>
           </div>
-          <nav>
-            {nav.map(([idValue, label, icon]) => (
-              <button
-                key={idValue}
-                className={page === idValue ? "active" : ""}
-                onClick={() => go(idValue)}
-              >
-                {icon}
-                {label}
-              </button>
-            ))}
+          <nav aria-label="Workspace tools">
+            {primaryNav.map(renderNavItem)}
+            {secondaryNav.length > 0 && (
+              <details className="sidebar-more" open={moreOpen} onToggle={event => setMoreOpen(event.currentTarget.open)}>
+                <summary>More</summary>
+                <div>{secondaryNav.map(renderNavItem)}</div>
+              </details>
+            )}
           </nav>
-          <button className="sidebar-settings" onClick={() => go("settings")}>
+          <button className="sidebar-settings" aria-current={page === "settings" ? "page" : undefined} onClick={() => go("settings")}>
             <Settings /> Settings
           </button>
         </aside>
@@ -444,6 +451,8 @@ function LedgerApplication({ onLocked }: { onLocked(): Promise<void> }) {
             <Button
               variant="ghost"
               className="menu-button"
+              aria-label="Workspace menu"
+              aria-expanded={menuOpen}
               onClick={() => setMenuOpen(!menuOpen)}
             >
               <Menu />
@@ -455,6 +464,7 @@ function LedgerApplication({ onLocked }: { onLocked(): Promise<void> }) {
               <div>
                 <span>Active workspace</span>
                 <Select
+                  aria-label="Active workspace"
                   value={workspace.id}
                   onChange={(event) => setWorkspace(event.target.value)}
                 >
@@ -750,7 +760,7 @@ function Dashboard({ workspace, onAccountOpen, onTransactionOpen, onCategoriesOp
           <p>{hasAccount ? "Add income or an expense to see your activity and balance here." : "Add a bank or cash account so you can record income and expenses."}</p></div>
         {!hasAccount ? <Button onClick={onAccountOpen}>Add an account</Button> : firstCategory ? <Button onClick={() => onTransactionOpen(firstCategory.kind)}>Record a transaction</Button> : <Button onClick={onCategoriesOpen}>Create a category</Button>}
       </section>}
-      <div className="dashboard-toolbar">
+      {(hasEntry || hasAccount) && <div className="dashboard-toolbar">
         <div className="dashboard-periods" role="group" aria-label="Dashboard date range">
           {[["this-month", "This month"], ["last-month", "Last month"], ["this-year", "This year"], ["last-six-months", "Last 6 months"]].map(([key, label]) => <Button key={key} type="button" variant={period === key ? "primary" : "secondary"} onClick={() => selectPeriod(key!)}>{label}</Button>)}
           <Button type="button" variant={customOpen ? "primary" : "secondary"} aria-expanded={customOpen} onClick={() => setCustomOpen((open) => !open)}>Custom range</Button>
@@ -759,10 +769,10 @@ function Dashboard({ workspace, onAccountOpen, onTransactionOpen, onCategoriesOp
         <Button variant="secondary" onClick={() => void refresh()}>
           <RefreshCw className={loading ? "spin" : ""} /> Refresh
         </Button>
-      </div>
+      </div>}
       {rangeError && <div className="form-error dashboard-range-error" role="alert">{rangeError}</div>}
       {dashboardLoading && <div className="dashboard-loading" role="status">Updating dashboard…</div>}
-      <div className="metric-grid">
+      {(hasEntry || hasAccount) && <div className="metric-grid">
         <Metric label="Included balance" sections={dashboard?.balances} />
         <Metric label="Income" sections={dashboard?.income} />
         <Metric label="Expenses" sections={dashboard?.expenses} />
@@ -774,8 +784,8 @@ function Dashboard({ workspace, onAccountOpen, onTransactionOpen, onCategoriesOp
           </strong>
           <small>Recurring and overdue items</small>
         </Card>
-      </div>
-      <div className="dashboard-grid">
+      </div>}
+      {hasEntry && <div className="dashboard-grid">
         <Card>
           <div className="card-title">
             <div>
@@ -792,7 +802,7 @@ function Dashboard({ workspace, onAccountOpen, onTransactionOpen, onCategoriesOp
                   <XAxis dataKey="name" />
                   <YAxis />
                   <Tooltip />
-                  <Bar dataKey="amount" fill="#0c66e4" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="amount" fill="var(--chart-blue)" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer></div>
             </div>
@@ -831,11 +841,11 @@ function Dashboard({ workspace, onAccountOpen, onTransactionOpen, onCategoriesOp
             />
           )}
         </Card>
-      </div>
-      <div className="dashboard-grid category-charts">
+      </div>}
+      {hasEntry && <div className="dashboard-grid category-charts">
         {(["income", "expenses"] as const).map((kind) => {
           const sections = dashboard?.[kind] ?? [], title = kind === "income" ? "Income by category" : "Spending by category";
-          const colors = ["#0c66e4", "#36b37e", "#6554c0", "#ff8b00", "#e044a7", "#6b778c"];
+          const colors = ["#175cd3", "#5276a5", "#596a82", "#6d91bc", "#43526a", "#8297b2"];
           return <Card key={kind} className="pie-card"><div className="card-title"><h2>{title}</h2></div>
             {sections.length ? sections.map((section) => {
               const pieData = pieDataFor(section), total = pieData.reduce((sum, row) => sum + row.amount, 0);
@@ -857,7 +867,7 @@ function Dashboard({ workspace, onAccountOpen, onTransactionOpen, onCategoriesOp
             }) : <Empty title="No category activity" text={`Post ${kind === "income" ? "income" : "expense"} entries to see this breakdown.`} />}
           </Card>;
         })}
-      </div>
+      </div>}
     </>
   );
 }
@@ -2804,6 +2814,7 @@ function SettingsPage({ workspace }: { workspace: Workspace }) {
           </div>
           {backupMessage && <p role="status" className="backup-message">{backupMessage}</p>}
         </Card>
+        <CloudBackupPanel />
         <Card><h2>Your priorities</h2><p className="muted">Selected sections appear first in the sidebar. All sections remain available.</p><Field label="Use"><Select value={setup.purpose} onChange={(event)=>{const next={...setup,purpose:event.target.value as SetupPreferences["purpose"]};setSetup(next);saveSetup(workspace.id,next)}}><option value="personal">Personal</option><option value="business">Business</option></Select></Field><div className="setup-options">{goalChoices.map(([id,label])=><label className="setup-choice" key={id}><input type="checkbox" checked={setup.goals.includes(id)} onChange={(event)=>{const next={...setup,goals:event.target.checked?[...setup.goals,id]:setup.goals.filter((item)=>item!==id)};setSetup(next);saveSetup(workspace.id,next)}}/>{label}</label>)}</div></Card>
         <Card><h2>Sample workspace</h2><p className="muted">Explore example transactions in a separate workspace.</p>{isDemo ? <Button variant="danger" onClick={()=>{if(window.confirm("Remove this sample workspace and everything in it?")) void window.ledgerApi.workspaces.removeDemo(workspace.id).then(async (result)=>{if(result.ok){localStorage.removeItem(preferencesKey(workspace.id));await useLedgerStore.getState().loadWorkspaces()}else setMessage(result.error.message)})}}>Remove sample workspace</Button> : <Button variant="secondary" onClick={()=>void window.ledgerApi.workspaces.createDemo().then(async (result)=>{if(result.ok){await useLedgerStore.getState().loadWorkspaces();useLedgerStore.getState().setWorkspace(result.data.id)}else setMessage(result.error.message)})}>Open sample workspace</Button>}{message && <p role="status">{message}</p>}</Card>
         <Card>

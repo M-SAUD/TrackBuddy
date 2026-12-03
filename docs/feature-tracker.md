@@ -2,7 +2,7 @@
 
 This tracker records product features and pending pricing decisions. Update the **Tier decision** cell after the product owner decides whether a feature belongs in Free or Paid. An undecided tier is not a feature restriction.
 
-Local use is free. The proposed cloud backup service costs USD 5 per month, with 1 GB per account and 30 days of backup versions. Cloud backup is not available to customers yet. The payment gateway and the classifications below remain undecided.
+Local use is free. Individual costs USD 9 per month. Business costs USD 15 per user per month and includes team access and roles. The beta allowance is 1 GB per personal or shared vault. Cloud backup is not available to customers yet. The payment gateway and the classifications below remain undecided.
 
 A feature marked **Available** exists in the current development branch. It is not a guarantee that the feature is complete or ready for financial, legal, or tax use. **Planned** means no customer-ready capability is available. Review the [release tracker](release-tracker.md) for validation and release work.
 
@@ -44,26 +44,26 @@ All existing local capabilities are currently available without a subscription. 
 
 | Feature | Current state | Tier decision | Notes |
 | --- | --- | --- | --- |
-| Encrypted cloud backup and restore | Planned | Paid | Proposed USD 5 per month. Encrypt on the device before uploading. |
-| Backup version retention | Planned | Paid | Initial target is 30 days within the 1 GB account allowance. |
+| Encrypted cloud backup and restore | Planned | Paid | Included in Individual and Business. Encrypt on the device before uploading. |
+| Backup version retention | Planned | Paid | Backups remain until account deletion. Cancellation locks access until reactivation. |
 | Backup password and recovery key | Planned | Paid | Losing both makes encrypted backups unrecoverable. |
 | Email sign-in for cloud | Planned | Paid | Cloud access is limited to explicitly approved test accounts until billing is ready. |
 | Cloud payment and subscription management | Planned | Paid | Gateway selection and implementation are pending. Do not charge customers yet. |
 | Cloud account and backup deletion | Planned | Paid | Define deletion and recovery behavior before public launch. |
 | Multi-device synchronization | Planned | Undecided | Backups are snapshots. Automatic two-way sync is separate work. |
-| Team access and roles | Planned | Undecided | Requires a separate permissions and privacy design. |
+| Team access and roles | Planned | Business | Shared cloud backup vault with owner, editor, and viewer roles. |
 | Bank integrations | Planned | Undecided | No bank connection is available now. |
 
 ## Owner decisions
 
 - [x] Keep local app use free.
-- [x] Set the proposed cloud backup price to USD 5 per month.
-- [x] Start the cloud allowance at 1 GB per account with 30 days of versions.
+- [x] Set Individual at USD 9 per month and Business at USD 15 per user per month.
+- [x] Start the cloud allowance at 1 GB per vault with indefinite retention.
 - [x] Use a recovery key in addition to the backup password.
 - [x] Use email sign-in and private test access before billing is ready.
 - [ ] Choose Free or Paid for each feature marked Undecided above.
 - [ ] Choose a payment gateway before offering paid subscriptions.
-- [ ] Confirm retention and account deletion behavior for canceled subscriptions.
+- [x] Retain backups after cancellation and require reactivation to access them. Leave account deletion available.
 - [ ] Validate cloud costs, support costs, and customer demand against the proposed price.
 
 ## Open-source status
