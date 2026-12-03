@@ -37,6 +37,9 @@ export function registerIpc(attachments: AttachmentsService, allowedOrigins: str
   register('system:close', (event) => BrowserWindow.fromWebContents(event.sender)?.close(), false);
   register('workspaces:list', () => ledgerService.listWorkspaces());
   register('workspaces:create', (_e, input) => ledgerService.createWorkspace(input));
+  register('workspaces:create-demo', () => ledgerService.createDemo());
+  register('workspaces:is-demo', (_e, id) => ledgerService.isDemo(id));
+  register('workspaces:remove-demo', (_e, id) => { const files = ledgerService.removeDemo(id); attachments.removeStoredFiles(files); });
   register('accounts:list', (_e, workspaceId, archived) => ledgerService.listAccounts(workspaceId, archived));
   register('accounts:create', (_e, input) => ledgerService.createAccount(input));
   register('accounts:update', (_e, accountId, input) => ledgerService.updateAccount(accountId, input));

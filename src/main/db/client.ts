@@ -34,10 +34,9 @@ CREATE INDEX IF NOT EXISTS journal_lines_journal ON journal_lines(journal_id);
 CREATE INDEX IF NOT EXISTS journal_lines_account ON journal_lines(account_id);
 CREATE INDEX IF NOT EXISTS audit_workspace_created ON audit_log(workspace_id,created_at);
 PRAGMA user_version=2;`;
-function removeDatabaseFiles(filename:string){for(const suffix of['','-wal','-shm'])fs.rmSync(`${filename}${suffix}`,{force:true})}
 export function openDatabase(userDataPath:string){
  if(sqlite)return{sqlite};fs.mkdirSync(userDataPath,{recursive:true});const filename=path.join(userDataPath,'elite-ledger.sqlite');
- if(fs.existsSync(filename)){const probe=new DatabaseSync(filename);const version=Number((probe.prepare('PRAGMA user_version').get() as {user_version?:number})?.user_version??0);probe.close();if(version===1){removeDatabaseFiles(filename);fs.rmSync(path.join(userDataPath,'attachments'),{recursive:true,force:true})}}
+ if(fs.existsSync(filename)){const probe=new DatabaseSync(filename);const version=Number((probe.prepare('PRAGMA user_version').get() as {user_version?:number})?.user_version??0);probe.close();if(version===1)throw new Error('This installation uses an older database format. Your database and attachments have not been changed. Back up your application data and use the earlier version until a migration is available.');if(version>2)throw new Error('This database was created by a newer version. Your data has not been changed.');}
  sqlite=new CompatibleDatabase(filename);sqlite.pragma('journal_mode=WAL');sqlite.pragma('busy_timeout=5000');sqlite.exec(schemaV2);return{sqlite};
 }
 export function getSqlite(){if(!sqlite)throw new Error('Database has not been initialized');return sqlite}
