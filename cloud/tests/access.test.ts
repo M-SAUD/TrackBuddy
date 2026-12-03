@@ -21,7 +21,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   sql = new DatabaseSync(':memory:');
-  for (const file of ['0001_accounts.sql', '0002_backup_service.sql']) sql.exec(readFileSync('cloud/migrations/' + file, 'utf8'));
+  for (const file of ['0001_accounts.sql', '0002_backup_service.sql', '0003_shared_workspaces.sql']) sql.exec(readFileSync('cloud/migrations/' + file, 'utf8'));
   const db: Database = {
     prepare(query) {
       const statement = sql.prepare(query);
@@ -54,7 +54,7 @@ beforeEach(() => {
       for (const key of [keys].flat()) objects.delete(key);
     },
   };
-  env = { DB: db, BACKUPS: bucket, PRIVATE_BETA_ENABLED: 'true', ACCESS_TEAM_DOMAIN: issuer, ACCESS_AUDIENCE: audience };
+  env = { DB: db, BACKUPS: bucket, PRIVATE_BETA_ENABLED: 'true', SHARED_WORKSPACES_ENABLED: 'true', ACCESS_TEAM_DOMAIN: issuer, ACCESS_AUDIENCE: audience };
 });
 afterEach(() => sql.close());
 
@@ -194,6 +194,72 @@ describe('private beta cloud service', () => {
     const deletion = await send('/v1/account', 'DELETE', token, {confirmation: 'DELETE ACCOUNT'});
     expect(deletion.status).toBe(403);
     expect((await deletion.json() as {code: string}).code).toBe('reauth_required');
+  });
+
+  it('keeps workspace revisions Business-only and uses atomic compare-and-swap', async () => {
+    add('owner', 'business', 1, 3); add('editor', 'none', 0); add('viewer', 'none', 0); add('other');
+    const owner = await signIn('owner'), editor = await signIn('editor'), viewer = await signIn('viewer'), other = await signIn('other');
+    const base = '/v1/vaults/owner/workspaces', members = '/v1/team/owner/members';
+    const wire = (byte: number) => ({ ciphertext: Buffer.alloc(32, byte).toString('base64url'), keyVersion: 1 });
+    env.SHARED_WORKSPACES_ENABLED = 'false';
+    expect((await send(base, 'GET', owner)).status).toBe(404);
+    env.SHARED_WORKSPACES_ENABLED = 'true';
+    expect((await send('/v1/vaults/other/workspaces', 'POST', other, wire(1))).status).toBe(402);
+    for (const [name, role, token] of [['editor', 'editor', editor], ['viewer', 'viewer', viewer]] as const) {
+      expect((await send(members, 'POST', owner, {email: name + '@example.com', role, wrappedKey: 'a'.repeat(64), keyVersion: 1})).status).toBe(201);
+      expect((await send('/v1/team/owner/accept', 'POST', token)).status).toBe(200);
+    }
+    const created = await send(base, 'POST', editor, wire(1));
+    expect(created.status).toBe(201);
+    const { id } = await created.json() as {id: string};
+    const item = base + '/' + id;
+    expect((await send(item, 'GET', other)).status).toBe(404);
+    expect((await send(item, 'PUT', viewer, { ...wire(2), expectedRevision: 1 })).status).toBe(403);
+    expect((await (await send(item, 'GET', viewer)).json() as {ciphertext: string}).ciphertext).toBe(wire(1).ciphertext);
+    const updates = await Promise.all([owner, editor].map((token, i) => send(item, 'PUT', token, {...wire(i + 2), expectedRevision: 1})));
+    expect(updates.map((response) => response.status).sort()).toEqual([200, 409]);
+    const stale = updates.find((response) => response.status === 409)!;
+    expect((await stale.json() as { code: string }).code).toBe('stale_workspace');
+    const listed = (await (await send(base, 'GET', viewer)).json() as { workspaces: object[] }).workspaces;
+    expect(listed).toHaveLength(1);
+    expect(listed[0]).toMatchObject({ id, revision: 2, keyVersion: 1 });
+    expect(listed[0]).not.toHaveProperty('ciphertext');
+    sql.exec("UPDATE accounts SET active = 0 WHERE id = 'owner'");
+    expect((await send(item, 'GET', owner)).status).toBe(402);
+    expect((await send(item, 'GET', editor)).status).toBe(404);
+    sql.exec("UPDATE accounts SET active = 1 WHERE id = 'owner'");
+    expect((await send(item, 'GET', viewer)).status).toBe(200);
+  });
+
+  it('retains owner access during key rotation and deletes workspace revisions with the vault', async () => {
+    add('owner', 'business', 1, 2); add('viewer', 'none', 0);
+    const owner = await signIn('owner'), viewer = await signIn('viewer');
+    const base = '/v1/vaults/owner/workspaces', members = '/v1/team/owner/members';
+    const ciphertext = Buffer.alloc(32, 1).toString('base64url');
+    const oversized = Buffer.alloc(256 * 1024 + 1).toString('base64url');
+    expect((await send(base, 'POST', owner, { ciphertext: oversized, keyVersion: 1 })).status).toBe(400);
+    const created = await send(base, 'POST', owner, { ciphertext, keyVersion: 1 });
+    expect(created.status).toBe(201);
+    const { id } = await created.json() as {id: string};
+    const item = base + '/' + id;
+    const invite = async (keyVersion: number) => {
+      expect((await send(members, 'POST', owner, {email: 'viewer@example.com', role: 'viewer', wrappedKey: 'a'.repeat(64), keyVersion})).status).toBe(201);
+      expect((await send('/v1/team/owner/accept', 'POST', viewer)).status).toBe(200);
+    };
+    await invite(1);
+    expect((await send(members + '/viewer', 'DELETE', owner)).status).toBe(200);
+    expect((await send(item, 'GET', viewer)).status).toBe(404);
+    expect((await send(item, 'GET', owner)).status).toBe(200);
+    expect((await send(item, 'PUT', owner, {ciphertext, keyVersion: 2, expectedRevision: 1})).status).toBe(409);
+    expect((await send('/v1/team/owner/rotate', 'POST', owner)).status).toBe(200);
+    await invite(2);
+    expect((await send(item, 'GET', viewer)).status).toBe(404);
+    const rotated = await send(item, 'PUT', owner, {ciphertext, keyVersion: 2, expectedRevision: 1});
+    expect(rotated.status).toBe(200);
+    expect((await send(item, 'GET', viewer)).status).toBe(200);
+    expect((await send('/v1/account', 'DELETE', owner, { confirmation: 'DELETE ACCOUNT' })).status).toBe(200);
+    expect(sql.prepare('SELECT COUNT(*) AS count FROM shared_workspaces').get()).toMatchObject({count: 0});
+    expect((await send(item, 'GET', viewer)).status).toBe(404);
   });
 
   it('locks an account during deletion, retries storage failure, then removes its data and sessions', async () => {

@@ -1,7 +1,8 @@
-﻿import { authorizeDesktop, desktopIdentity, redeemDesktop, teamIssuer } from './auth';
+import { authorizeDesktop, desktopIdentity, redeemDesktop, teamIssuer } from './auth';
 import { backupRoute, deleteAccount, requiredVault, vaults } from './backups';
 import { ApiError, type Environment, type ReadyEnv, json, MAX_BYTES, notFound, PART_BYTES, reject } from './http';
 import { teamRoute } from './team';
+import { sharedWorkspaceRoute } from './workspaces';
 import type { JWTVerifyGetKey } from 'jose';
 
 export type { Environment } from './http';
@@ -31,6 +32,9 @@ async function route(request: Request, env: ReadyEnv, issuer: string, audience: 
   if (path === '/v1/vaults' && request.method === 'GET') return json({ vaults: await vaults(env, identity) });
   if (account.deleting_at !== null) return reject(403, 'account_deleting', 'Account deletion is in progress.');
   if (path.startsWith('/v1/team/')) return teamRoute(request, env, identity);
+  const workspace = path.match(/^\/v1\/vaults\/([A-Za-z0-9_-]{1,100})\/workspaces(?:\/([0-9a-f-]{36}))?$/);
+  if (workspace?.[1] && env.SHARED_WORKSPACES_ENABLED !== 'true') return notFound();
+  if (workspace?.[1]) return sharedWorkspaceRoute(request, env, identity, workspace[1], workspace[2]);
   const match = path.match(/^\/v1\/vaults\/([A-Za-z0-9_-]{1,100})\/backups(?:\/([0-9a-f-]{36})(?:\/(complete|parts)(?:\/(\d{1,3}))?)?)?$/);
   if (!match?.[1] || (match[3] === 'complete' && match[4])) return notFound();
   const vault = await requiredVault(env, identity, match[1]);

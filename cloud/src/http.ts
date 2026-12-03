@@ -1,4 +1,4 @@
-﻿export type Plan = 'none' | 'individual' | 'business';
+export type Plan = 'none' | 'individual' | 'business';
 export type Role = 'owner' | 'editor' | 'viewer';
 export interface Account {
   id: string;
@@ -29,6 +29,7 @@ export interface Environment {
   ACCESS_TEAM_DOMAIN?: string;
   ACCESS_AUDIENCE?: string;
   PRIVATE_BETA_ENABLED?: string;
+  SHARED_WORKSPACES_ENABLED?: string;
 }
 export interface Identity { account: Account; freshUntil: number; sessionDigest?: string }
 export type ReadyEnv = Environment & { DB: Database; BACKUPS: Bucket };
@@ -74,8 +75,8 @@ export async function boundedBody(request: Request, maxBytes: number) {
   return buffer.subarray(0, offset);
 }
 
-export async function bodyObject(request: Request): Promise<Record<string, unknown>> {
-  const data = await boundedBody(request, 4096);
+export async function bodyObject(request: Request, maxBytes = 4096): Promise<Record<string, unknown>> {
+  const data = await boundedBody(request, maxBytes);
   let input: unknown;
   try { input = JSON.parse(new TextDecoder().decode(data)); } catch { return invalid('Invalid JSON.'); }
   if (!input || typeof input !== 'object' || Array.isArray(input)) return invalid('Expected an object.');

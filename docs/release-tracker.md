@@ -52,3 +52,15 @@
 - [x] Verify cloud entitlement, tenant isolation, role and seat checks, quota, and cancellation/reactivation with Worker tests.
 - [ ] Verify interrupted backups, restores on a second device, and quota exhaustion against the private Cloudflare test service.
 - [ ] Complete billing only after the payment gateway is chosen. Keep paid launch disabled until then.
+
+
+## Business shared workspaces
+
+- [x] Reserve shared ledger workspaces for the USD 15/user/month Business plan. Keep local workspaces free.
+- [x] Add the opt-in Business API for encrypted current revisions. Verify plan and role checks, conflict rejection, cancellation/reactivation, key rotation, and owner deletion in Worker tests.
+- [ ] Connect desktop invitations, verified member keys, key delivery, and rotation to the existing Business roles.
+- [ ] Add desktop sharing for one selected workspace. Keep unrelated workspaces, app credentials, and device settings outside the shared payload.
+- [ ] Add a shared workspace picker and role-specific access in the desktop app. Keep a local draft when a newer team revision blocks a save, and ask the editor to review both versions before retrying.
+- [ ] Verify edits on two devices, including interrupted sync, simultaneous saves, viewer access, revocation, and cancellation/reactivation. Verify that account deletion removes shared workspace data.
+- [ ] Validate storage size for real workspaces and attachments. The experimental API currently caps each encrypted revision at 256 KiB.
+- [ ] Decide revision history and recovery before launch. The shared workspace service holds current state. The separate backup service retains committed backups until account deletion.

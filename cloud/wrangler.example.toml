@@ -1,4 +1,4 @@
-﻿name = "trackbuddy-private-test"
+name = "trackbuddy-private-test"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
 workers_dev = false
@@ -7,6 +7,7 @@ workers_dev = false
 ACCESS_TEAM_DOMAIN = "https://REPLACE.cloudflareaccess.com"
 ACCESS_AUDIENCE = "REPLACE_WITH_ACCESS_APPLICATION_AUDIENCE"
 PRIVATE_BETA_ENABLED = "false"
+SHARED_WORKSPACES_ENABLED = "false"
 
 [[d1_databases]]
 binding = "DB"
