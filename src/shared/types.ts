@@ -50,8 +50,24 @@ export interface LedgerApi {
   budgets: { list(workspaceId: Id): Promise<Result<Budget[]>>; upsert(input: Omit<Budget, 'id' | 'categoryName' | 'actualAmount'>): Promise<Result<Budget>> };
   reports: { generate(workspaceId: Id, type: ReportType, from: string, to: string): Promise<Result<ReportResult>>; dashboard(workspaceId: Id, from?: string, to?: string): Promise<Result<DashboardData>>; export(workspaceId: Id, type: ReportType, from: string, to: string, format: 'csv' | 'xlsx' | 'pdf'): Promise<Result<string | null>> };
   audit: { list(workspaceId: Id): Promise<Result<AuditEvent[]>> };
+  cloud: {
+    status(): Promise<Result<CloudStatus>>;
+    signIn(): Promise<Result<CloudStatus>>;
+    signOut(): Promise<Result<void>>;
+    deleteAccount(): Promise<Result<boolean>>;
+    vaults(): Promise<Result<CloudVault[]>>;
+    backups(vaultId: string): Promise<Result<CloudBackup[]>>;
+    prepare(password: string): Promise<Result<{ recoveryKey: string; bytes: number }>>;
+    upload(vaultId: string): Promise<Result<void>>;
+    restore(vaultId: string, backupId: string, credential: { kind: 'password' | 'recovery'; value: string }): Promise<Result<boolean>>;
+  };
+  backup: { create(): Promise<Result<string | null>>; restore(): Promise<Result<boolean>> };
   preferences: { theme(): Promise<Result<AppTheme>>; setTheme(theme: AppTheme): Promise<Result<AppTheme>> };
   attachments: { add(workspaceId: Id, journalId: Id): Promise<Result<Attachment | null>>; select(): Promise<Result<{path:string;name:string}|null>>; addSelected(workspaceId: Id, journalId: Id, path: string): Promise<Result<Attachment>>; list(journalId: Id): Promise<Result<Attachment[]>>; open(id: Id): Promise<Result<void>> };
   auth: { status(): Promise<Result<AuthStatus>>; setupPin(pin: string): Promise<Result<void>>; unlockPin(pin: string): Promise<Result<void>>; lock(): Promise<Result<void>>; helloCapability(): Promise<Result<boolean>>; registrationOptions(): Promise<Result<unknown>>; verifyRegistration(response: unknown): Promise<Result<void>>; authenticationOptions(): Promise<Result<unknown>>; verifyAuthentication(response: unknown): Promise<Result<void>>; removeHello(pin: string): Promise<Result<void>> };
 }
 declare global { interface Window { ledgerApi: LedgerApi } }
+
+export interface CloudStatus { configured: boolean; connected: boolean; account?: { plan: 'individual' | 'business' | null; cloudBackupAvailable: boolean } }
+export interface CloudVault { id: string; kind: string; role: string }
+export interface CloudBackup { id: string; bytes: number; createdAt: string; partCount: number }

@@ -1,11 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
-import { ZodError } from 'zod';
+import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { z, ZodError } from 'zod';
 import type { AttachmentsService } from './services/attachments.service';
 import { authService } from './services/auth.service';
 import { getSqlite } from './db/client';
 import { reportCsv, reportPdf, reportXlsx } from './services/export.service';
+import { cloud } from './services/cloud.service';
+import { createLocalBackup, restoreLocalBackup } from './services/backup.service';
 import { DomainError, ledgerService } from './services/ledger.service';
 import type { Result } from '../shared/types';
 import type { AppTheme } from '../shared/types';
@@ -79,6 +81,49 @@ export function registerIpc(attachments: AttachmentsService, allowedOrigins: str
     if (target.canceled || !target.filePath) return null;
     const data = format === 'csv' ? reportCsv(report) : format === 'xlsx' ? await reportXlsx(report) : await reportPdf(report);
     const resolved = path.resolve(target.filePath); fs.writeFileSync(resolved, data); return resolved;
+  });
+  register('cloud:status', cloud.status);
+  register('cloud:sign-in', cloud.signIn);
+  register('cloud:sign-out', cloud.signOut);
+  register('cloud:delete-account', async () => {
+    const confirmation = await dialog.showMessageBox({
+      type: 'warning', buttons: ['Cancel', 'Delete cloud account'], defaultId: 0, cancelId: 0,
+      message: 'Permanently delete your cloud account and its backups?',
+      detail: 'This removes your cloud vault and any team access it provides. Your local ledger stays on this device.',
+    });
+    if (confirmation.response !== 1) return false;
+    await cloud.deleteAccount();
+    return true;
+  });
+  register('cloud:vaults', cloud.vaults);
+  register('cloud:backups', (_event, vault) => cloud.backups(vault));
+  register('cloud:prepare', (_event, password) => cloud.prepare(password));
+  register('cloud:upload', (_event, vault) => cloud.upload(vault));
+  register('cloud:restore', async (_event, vault, backup, rawCredential) => {
+    const credential = z.object({ kind: z.enum(['password', 'recovery']), value: z.string().min(1).max(1024) }).parse(rawCredential);
+    const confirmation = await dialog.showMessageBox({
+      type: 'warning', buttons: ['Cancel', 'Restore backup'], defaultId: 0, cancelId: 0,
+      message: 'Replace local data with this cloud backup?',
+      detail: 'TrackBuddy keeps a rollback copy and restarts. Unlock with the PIN from the backup.',
+    });
+    if (confirmation.response !== 1) return false;
+    await cloud.restore(vault, backup, credential);
+    setTimeout(() => { app.relaunch(); app.exit(0); }, 250);
+    return true;
+  });
+  register('backup:create', async () => {
+    const selection = await dialog.showOpenDialog({ title: 'Choose where to save your local backup', properties: ['openDirectory', 'createDirectory'] });
+    if (selection.canceled || !selection.filePaths[0]) return null;
+    return createLocalBackup(app.getPath('userData'), selection.filePaths[0]);
+  });
+  register('backup:restore', async () => {
+    const selection = await dialog.showOpenDialog({ title: 'Choose a TrackBuddy backup folder', properties: ['openDirectory'] });
+    if (selection.canceled || !selection.filePaths[0]) return false;
+    const confirmation = await dialog.showMessageBox({ type: 'warning', buttons: ['Cancel', 'Restore backup'], defaultId: 0, cancelId: 0, title: 'Restore local backup?', message: 'Restore all workspaces from this backup?', detail: 'This replaces your current data and attachments. A copy of the current data will be kept in the app data folder. The app will restart, and you will need the PIN from the backup.' });
+    if (confirmation.response !== 1) return false;
+    restoreLocalBackup(app.getPath('userData'), selection.filePaths[0]);
+    setTimeout(() => { app.relaunch(); app.exit(0); }, 250);
+    return true;
   });
   register('audit:list', (_e, workspaceId) => ledgerService.listAudit(workspaceId));
   register('preferences:theme', () => (getTheme()));

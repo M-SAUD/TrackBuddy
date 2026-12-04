@@ -6,7 +6,7 @@ TrackBuddy has a useful foundation: local workspaces, double-entry-backed transa
 
 Release gaps, in priority order:
 
-1. **Data safety:** there is no built-in backup and restore or tested v1 migration. Older data is now left intact and cannot be opened by the current version. Add a migration with real historical fixtures and recovery instructions before encouraging upgrades.
+1. **Data safety:** local backup and restore are available for testing, but there is no tested v1 migration. Local backups are unencrypted and must be stored securely. Older data is now left intact and cannot be opened by the current version. Add a migration with real historical fixtures and recovery instructions before encouraging upgrades.
 2. **Trust:** the PIN does not encrypt files; independent financial calculation review and broader security testing are needed. Verify report semantics and tax handling with domain experts before claiming accounting compliance.
 3. **Activation:** a sample workspace and tailored onboarding help people explore, but import, clear first-transaction guidance, and user testing are still needed. Locale handling elsewhere in the app remains inconsistent.
 4. **Distribution and maintenance:** automated release signing, update delivery, contributor CI, and published installer documentation are not yet established. Internal package and authenticator names still reflect prior branding to preserve installation and credential compatibility.

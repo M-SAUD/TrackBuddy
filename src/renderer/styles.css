@@ -1020,3 +1020,13 @@ html[data-theme="dark"] .modal {
 .setup-actions { display: flex; justify-content: space-between; gap: 12px; margin-top: 24px; }
 .setup-note { font-size: .8rem; }
 .setup-modal .form-error { margin-top: 16px; }
+
+.getting-started { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 16px; padding: 20px; background: var(--soft); border-radius: 12px; }
+.getting-started p { color: var(--muted); margin-top: 6px; line-height: 1.45; }
+.getting-started .button { flex-shrink: 0; }
+.currency-chart + .currency-chart { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 16px; }
+.currency-chart h3, .summary-currency { color: var(--muted); font-size: .8rem; margin: 0 0 8px; }
+@media (max-width: 760px) { .getting-started { align-items: flex-start; flex-direction: column; } }
+
+.backup-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.backup-message { margin-top: 12px; overflow-wrap: anywhere; }

@@ -1,0 +1,41 @@
+name: Windows desktop verification
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test -- --maxWorkers=1
+      - run: npm run build
+      - name: Package app for Playwright
+        run: npm run package
+        env:
+          E2E_BUILD: '1'
+      - run: npm run test:e2e
+      - name: Build unsigned installer with production fuses
+        run: npm run make
+      - name: Check installer and package
+        run: ./scripts/verify-windows-package.ps1
