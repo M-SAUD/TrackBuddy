@@ -1,4 +1,4 @@
-/* Slate and blue palette with solid surfaces for transaction-heavy views. */
+/* Solid surfaces for ledger views and a translucent default window bar. */
 :root {
   --glass: #fff;
   --glass-strong: #fff;
@@ -8,12 +8,26 @@
   --focus-color: #175cd3;
 }
 html:not([data-theme]), html[data-theme="vercel"] {
-  --ink: #18263c;
-  --muted: #495b74;
-  --line: #dbe2ec;
-  --brand: #175cd3;
-  --brand-hover: #124aa8;
-  --soft: #edf4ff;
+  --ink: #222824;
+  --muted: #515b55;
+  --line: #dcd8ce;
+  --glass-line: var(--line);
+  --brand: #285c55;
+  --brand-hover: #204a44;
+  --on-brand: #faf8f4;
+  --soft: #eae7df;
+  --canvas: #f2efe9;
+  --glass: #faf8f4;
+  --glass-strong: #faf8f4;
+  --surface: var(--glass);
+  --surface-raised: var(--glass);
+  --surface-subtle: var(--soft);
+  --border-subtle: var(--line);
+  --chrome-glass: rgb(248 246 241 / .82);
+  --chart-blue: #49766c;
+  --focus-color: var(--brand);
+  --focus-ring: 0 0 0 2px var(--focus-color);
+  --selection: #e1ebe4;
   --danger: #b42318;
   --success: #067647;
 }
@@ -108,7 +122,6 @@ body { background: #f4f7fb; }
 
 .sidebar{padding:16px 10px;background:#142137!important;border-right:1px solid rgba(148,163,184,.16)}
 .sidebar-brand{padding:2px 10px 18px;border-bottom:1px solid rgba(148,163,184,.16);margin-bottom:12px}
-.sidebar-brand .brand-small{width:34px;height:34px;border-radius:9px;background:#2563eb;box-shadow:0 6px 16px rgba(37,99,235,.28)}
 .sidebar nav{gap:4px;padding:0 2px}
 .sidebar nav button,.sidebar-settings{min-height:40px;padding:0 11px;border-radius:8px;gap:11px;font-size:.8rem;transition:background-color 120ms ease,color 120ms ease,box-shadow 120ms ease}
 .sidebar nav button svg,.sidebar-settings svg{width:17px;height:17px;flex:0 0 auto}
@@ -163,7 +176,7 @@ body { background: #f4f7fb; }
 .cloud-control .input { width: 100%; }
 .cloud-recovery { overflow-wrap: anywhere; user-select: all; }
 .cloud-error { color: var(--danger); margin-top: 12px; }
-:root { --canvas: #f4f7fb; --on-brand: #fff; }
+:root { --canvas: #fafafa; --on-brand: #fff; }
 html[data-theme="midnight"], html[data-theme="dark"] { --canvas: #0d1726; --on-brand: #0f172a; }
 html[data-theme="dark"] { --canvas: #18181b; --glass: #232326; --glass-strong: #29292d; --glass-line: #39393f; }
 .workspace, .auth-page { background: var(--canvas); }
@@ -172,3 +185,90 @@ html[data-theme="dark"] { --canvas: #18181b; --glass: #232326; --glass-strong: #
 .button.secondary { background: var(--soft); color: var(--ink); }
 .button.ghost { color: var(--muted); }
 .button.secondary:hover, .button.ghost:hover { background: color-mix(in srgb, var(--soft) 82%, var(--ink)); }
+
+.titlebar-mark, .sidebar-mark { display: block; flex: none; object-fit: contain; }
+.titlebar-drag { font-weight: 650; }
+.sidebar-mark { border-radius: 8px; }
+
+html:is(:not([data-theme]), [data-theme="vercel"]) :is(.workspace, .auth-page) {
+  background: linear-gradient(145deg, #ebece4, var(--canvas) 44%, #f4f1eb);
+}
+html:is(:not([data-theme]), [data-theme="vercel"]) .page-header h1 {
+  color: var(--ink);
+}
+html:is(:not([data-theme]), [data-theme="vercel"]) .eyebrow {
+  color: var(--brand) !important;
+}
+html:is(:not([data-theme]), [data-theme="vercel"]) :is(.account-icon, .badge.blue) {
+  background: var(--selection);
+  color: var(--brand);
+}
+html:is(:not([data-theme]), [data-theme="vercel"]) .badge:not(.green, .amber, .red, .blue) {
+  background: var(--soft);
+  color: var(--muted);
+}
+html:is(:not([data-theme]), [data-theme="vercel"]) .input {
+  background: var(--glass);
+}
+html:is(:not([data-theme]), [data-theme="vercel"]) .input:focus {
+  box-shadow: var(--focus-ring);
+}
+html:is(:not([data-theme]), [data-theme="vercel"]) .modal-overlay {
+  background: rgb(34 40 36 / .43);
+}
+html:is(:not([data-theme]), [data-theme="vercel"]) .buddy {
+  --buddy-body: var(--brand);
+  --buddy-face: var(--selection);
+  --buddy-ink: var(--ink);
+}
+html:is(:not([data-theme]), [data-theme="vercel"]) .titlebar,
+html:is(:not([data-theme]), [data-theme="vercel"]) .topbar {
+  background: var(--chrome-glass) !important;
+  backdrop-filter: blur(16px) saturate(120%);
+}
+html:is(:not([data-theme]), [data-theme="vercel"]) .sidebar {
+  background: #f5f2ec !important;
+  border-color: var(--line);
+}
+html:is(:not([data-theme]), [data-theme="vercel"]) .sidebar-brand {
+  border-color: var(--line);
+}
+html:is(:not([data-theme]), [data-theme="vercel"]) .sidebar-brand > div:last-child {
+  color: var(--ink);
+}
+html:is(:not([data-theme]), [data-theme="vercel"]) .sidebar-brand span,
+html:is(:not([data-theme]), [data-theme="vercel"]) .sidebar nav button,
+html:is(:not([data-theme]), [data-theme="vercel"]) .sidebar-more summary,
+html:is(:not([data-theme]), [data-theme="vercel"]) .sidebar-settings {
+  color: var(--muted);
+}
+html:is(:not([data-theme]), [data-theme="vercel"]) .sidebar-settings,
+html:is(:not([data-theme]), [data-theme="vercel"]) .sidebar-more > div {
+  border-color: var(--line);
+}
+html:is(:not([data-theme]), [data-theme="vercel"]) .sidebar nav button:hover,
+html:is(:not([data-theme]), [data-theme="vercel"]) .sidebar-more summary:hover,
+html:is(:not([data-theme]), [data-theme="vercel"]) .sidebar-settings:hover {
+  background: var(--soft);
+  color: var(--ink);
+}
+html:is(:not([data-theme]), [data-theme="vercel"]) .sidebar nav button.active,
+html:is(:not([data-theme]), [data-theme="vercel"]) .sidebar-settings[aria-current="page"] {
+  background: var(--selection);
+  color: var(--brand);
+}
+html:is(:not([data-theme]), [data-theme="vercel"]) .sidebar :focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: -2px;
+}
+html:is(:not([data-theme]), [data-theme="vercel"]) .money.transfer {
+  color: var(--brand);
+}
+html:is(:not([data-theme]), [data-theme="vercel"]) .type-tabs button.active,
+html:is(:not([data-theme]), [data-theme="vercel"]) .calculator-keypad button.equals {
+  color: var(--on-brand);
+}
+html:is(:not([data-theme]), [data-theme="vercel"]) .getting-started {
+  background: var(--selection);
+  border: 1px solid #c7d8cd;
+}

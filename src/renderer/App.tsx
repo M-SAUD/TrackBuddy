@@ -37,6 +37,7 @@ import {
   SlidersHorizontal,
   icons,
 } from "lucide-react";
+import trackBuddyMark from "../assets/trackbuddy-mark.svg?url";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as Dialog from "@radix-ui/react-dialog";
 import Decimal from "decimal.js";
@@ -198,7 +199,7 @@ function TitleBar() {
   return (
     <div className="titlebar">
       <div className="titlebar-drag">
-        <BookOpen size={14} /> TrackBuddy
+        <img className="titlebar-mark" src={trackBuddyMark} alt="" width={18} height={18} /> TrackBuddy
       </div>
       <div className="window-controls">
         <button
@@ -425,9 +426,7 @@ function LedgerApplication({ onLocked }: { onLocked(): Promise<void> }) {
       <div className="app-shell">
         <aside className={menuOpen ? "sidebar open" : "sidebar"}>
           <div className="sidebar-brand">
-            <div className="brand-small">
-              <BookOpen />
-            </div>
+            <img className="sidebar-mark" src={trackBuddyMark} alt="" width={34} height={34} />
             <div>
               <strong>TrackBuddy</strong>
               <span>{setup.purpose === "business" ? "Business finances" : "Personal finances"}</span>
@@ -660,7 +659,7 @@ function readSetup(id: string): SetupPreferences {
   return { purpose: "personal", goals: [] };
 }
 function saveSetup(id: string, setup: SetupPreferences) { localStorage.setItem(preferencesKey(id), JSON.stringify(setup)); window.dispatchEvent(new Event("trackbuddy-setup")); }
-function Buddy() { return <svg className="buddy" viewBox="0 0 96 96" role="img" aria-label="TrackBuddy mascot"><rect x="12" y="20" width="72" height="60" rx="18" fill="#0c66e4"/><path d="M24 20v-3c0-6 5-10 11-10h26c6 0 11 4 11 10v3" fill="none" stroke="#172b4d" strokeWidth="5" strokeLinecap="round"/><rect x="22" y="33" width="52" height="34" rx="11" fill="#e9f2ff"/><circle cx="38" cy="48" r="3" fill="#172b4d"/><circle cx="58" cy="48" r="3" fill="#172b4d"/><path d="M42 56c3 3 9 3 12 0" fill="none" stroke="#172b4d" strokeWidth="3" strokeLinecap="round"/><path d="M30 80v5m36-5v5" stroke="#172b4d" strokeWidth="5" strokeLinecap="round"/></svg>; }
+function Buddy() { return <svg className="buddy" viewBox="0 0 96 96" role="img" aria-label="TrackBuddy mascot"><rect x="12" y="20" width="72" height="60" rx="18" fill="var(--buddy-body, #0c66e4)"/><path d="M24 20v-3c0-6 5-10 11-10h26c6 0 11 4 11 10v3" fill="none" stroke="var(--buddy-ink, #172b4d)" strokeWidth="5" strokeLinecap="round"/><rect x="22" y="33" width="52" height="34" rx="11" fill="var(--buddy-face, #e9f2ff)"/><circle cx="38" cy="48" r="3" fill="var(--buddy-ink, #172b4d)"/><circle cx="58" cy="48" r="3" fill="var(--buddy-ink, #172b4d)"/><path d="M42 56c3 3 9 3 12 0" fill="none" stroke="var(--buddy-ink, #172b4d)" strokeWidth="3" strokeLinecap="round"/><path d="M30 80v5m36-5v5" stroke="var(--buddy-ink, #172b4d)" strokeWidth="5" strokeLinecap="round"/></svg>; }
 function Onboarding({ onCreated }: { onCreated(): Promise<void> }) {
   const [step, setStep] = useState(0), [purpose, setPurpose] = useState<SetupPreferences["purpose"]>("personal"), [goals, setGoals] = useState<string[]>(["transactions"]), [error, setError] = useState(""), [busy, setBusy] = useState(false);
   const [name, setName] = useState(""), [currency, setCurrency] = useState("LKR"), [locale, setLocale] = useState(navigator.language || "en-US"), [timezone, setTimezone] = useState(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"), [fiscal, setFiscal] = useState(1);

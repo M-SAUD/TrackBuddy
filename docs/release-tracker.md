@@ -26,13 +26,19 @@
 - [ ] Review calculation and report semantics with an accounting specialist.
 - [ ] Complete a full keyboard, screen-reader, contrast, and user usability audit.
 - [ ] Unify locale handling and add validated regional settings for additional workspaces.
-- [ ] Add CI, signed releases, update delivery, and installer download instructions.
+- [x] Build a Windows x64 Squirrel installer locally and verify the TrackBuddy MIT notice in its package.
+- [ ] Add Windows CI, publisher signing, clean-install and upgrade checks, and a GitHub Release with a verified installer and checksum.
+- [ ] Verify update delivery between signed releases, then link the installer from the marketing site.
 - [ ] Conduct customer interviews and test willingness to pay before setting prices.
 - [ ] Review dependencies, commit history, and public repository security settings before release.
+- [ ] Review and merge the [open-source readiness pull request](https://github.com/M-SAUD/TrackBuddy/pull/1) so the MIT license is present on the default branch.
 
 ## Desktop and marketing site
 
 - [x] Verify revised palette, navigation, and first-use flow in the packaged app.
+- [x] Apply the teal and stone desktop palette, use the SVG ledger mark, and verify frosted window and workspace bars in the packaged app.
+- [x] Add three sample-data screenshots, keyboard-accessible product previews, and reduced-motion support.
+- [x] Add pricing cards and a complete feature comparison with planned and undecided tiers labeled.
 - [x] Build and verify standalone Astro landing page, public roadmap, pricing, and Wrangler static assets dry run.
 - [x] Push the marketing source to its separate private GitHub repository.
 - [x] Deploy and verify the [marketing site](https://trackbuddy-landing.saudrozf.workers.dev/) with Wrangler.
@@ -59,6 +65,7 @@
 ## Future roadmap: Business shared workspaces
 
 Live workspace collaboration is outside the launch scope. Shared backup vaults and team roles remain in scope for Business. Keep the workspace API disabled.
+
 - [x] Add the opt-in Business API for encrypted current revisions. Verify plan and role checks, conflict rejection, cancellation/reactivation, key rotation, and owner deletion in Worker tests.
 - [ ] Connect desktop invitations, verified member keys, key delivery, and rotation to the existing Business roles.
 - [ ] Add desktop sharing for one selected workspace. Keep unrelated workspaces, app credentials, and device settings outside the shared payload.
