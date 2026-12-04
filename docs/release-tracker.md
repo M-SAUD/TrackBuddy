@@ -1,5 +1,7 @@
 # TrackBuddy release tracker
 
+Use [AGENTS.md](../AGENTS.md) and the [desktop goal prompt](app-goal-prompt.md) when taking the next app module.
+
 ## Completed in this change
 
 - [x] Stop destructive v1 reset and preserve database and attachments.
@@ -28,7 +30,7 @@
 - [ ] Unify locale handling and add validated regional settings for additional workspaces.
 - [x] Build a Windows x64 Squirrel installer locally and verify the TrackBuddy MIT notice in its package.
 - [x] Add a Windows CI workflow and installer verifier.
-- [ ] Verify the Windows workflow on GitHub's hosted runner.
+- [x] Verify the Windows workflow on GitHub's hosted runner. The [first run](https://github.com/M-SAUD/TrackBuddy/actions/runs/47300352084) passed the build, 38 unit tests, four packaged app tests, and unsigned installer verification.
 - [ ] Configure publisher signing, verify clean install and upgrade, and publish a GitHub Release with a signed installer and checksum.
 - [ ] Verify update delivery between signed releases, then link the installer from the marketing site.
 - [ ] Conduct customer interviews and test willingness to pay before setting prices.
