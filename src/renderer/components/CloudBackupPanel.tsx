@@ -96,7 +96,7 @@ export function CloudBackupPanel() {
           </div>
           <div>
             <dt>Business <span>$15 USD per user per month</span></dt>
-            <dd>Encrypted backup and restore with a shared vault, invitations, and team roles. Shared ledger workspaces are planned for Business.</dd>
+            <dd>Encrypted backup and restore with a shared vault, invitations, and team roles.</dd>
           </div>
         </dl>
         {!status && !error && <p role="status">Checking cloud availability...</p>}

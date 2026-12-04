@@ -13,7 +13,7 @@
 - [x] Record the free local-use policy and USD 9/month Individual and USD 15/user/month Business plans.
 - [x] Create the [feature tracker](feature-tracker.md) for Free and Paid decisions.
 - [ ] Decide the tier for each feature marked Undecided.
-- [ ] Choose a payment gateway.
+- [ ] Choose a payment gateway. See the [billing and Windows launch guide](billing-and-windows-launch.md).
 - [ ] Validate storage, email, payment, and support costs before offering subscriptions.
 
 ## Pending
@@ -34,7 +34,9 @@
 
 - [x] Verify revised palette, navigation, and first-use flow in the packaged app.
 - [x] Build and verify standalone Astro landing page, public roadmap, pricing, and Wrangler static assets dry run.
-- [ ] Publish the marketing site when a Cloudflare destination is selected.
+- [x] Push the marketing source to its separate private GitHub repository.
+- [x] Deploy and verify the [marketing site](https://trackbuddy-landing.saudrozf.workers.dev/) with Wrangler.
+- [ ] Connect the landing repository under Cloudflare Workers Builds. Authorize the GitHub integration for this repository and verify a build from main.
 
 ## Cloud backup and privacy
 
@@ -54,9 +56,9 @@
 - [ ] Complete billing only after the payment gateway is chosen. Keep paid launch disabled until then.
 
 
-## Business shared workspaces
+## Future roadmap: Business shared workspaces
 
-- [x] Reserve shared ledger workspaces for the USD 15/user/month Business plan. Keep local workspaces free.
+Live workspace collaboration is outside the launch scope. Shared backup vaults and team roles remain in scope for Business. Keep the workspace API disabled.
 - [x] Add the opt-in Business API for encrypted current revisions. Verify plan and role checks, conflict rejection, cancellation/reactivation, key rotation, and owner deletion in Worker tests.
 - [ ] Connect desktop invitations, verified member keys, key delivery, and rotation to the existing Business roles.
 - [ ] Add desktop sharing for one selected workspace. Keep unrelated workspaces, app credentials, and device settings outside the shared payload.

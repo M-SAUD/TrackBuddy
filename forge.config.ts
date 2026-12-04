@@ -5,7 +5,12 @@ import { FusesPlugin } from '@electron-forge/plugin-fuses';
 import { FuseV1Options, FuseVersion } from '@electron/fuses';
 
 const config: ForgeConfig = {
-  packagerConfig: { asar: true, executableName: 'arham-ledger', icon: 'src/assets/icon' },
+  packagerConfig: {
+    asar: true,
+    executableName: 'arham-ledger',
+    icon: 'src/assets/icon',
+    extraResource: ['LICENSE'],
+  },
   rebuildConfig: {},
   makers: [new MakerSquirrel({ name: 'elite_auto_care_ledger' })],
   plugins: [

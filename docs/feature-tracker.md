@@ -52,7 +52,7 @@ All existing local capabilities are currently available without a subscription. 
 | Cloud account and backup deletion | Planned | Paid | Define deletion and recovery behavior before public launch. |
 | Multi-device synchronization | Planned | Undecided | Backups are snapshots. Automatic two-way sync is separate work. |
 | Team access and roles | Planned | Business | Shared cloud backup vault with owner, editor, and viewer roles. |
-| Shared ledger workspaces | API prototype | Business | Invited seats will collaborate on a selected ledger. The opt-in API checks owner, editor, and viewer roles and rejects stale revisions. Desktop sharing and sync remain pending. |
+| Shared ledger workspaces | Future roadmap | Business | Live ledger collaboration is deferred. The experimental API stays disabled. The launch scope includes shared backup vaults and team roles. |
 | Bank integrations | Planned | Undecided | No bank connection is available now. |
 
 ## Owner decisions

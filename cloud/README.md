@@ -23,9 +23,9 @@ Use a dedicated test hostname and private R2 bucket. Apply all D1 migrations in 
 
 A Business owner pays for their own seat and reserves each invited seat. The approved recipient accepts their invitation using `POST /v1/team/:vaultId/accept`. Owners can list, invite, change roles, and remove members through `/v1/team/:vaultId/members`. Recipients can list pending invitations through `GET /v1/team/invitations`. Invitations expire after seven days. Editors can upload and restore. Viewers can restore. The `key` routes carry only client-encrypted wrapping material. The client must authenticate the recipient public key and validate the key version before encrypting. Removing a member marks rotation required. The current beta rotation procedure clears existing grants, then the owner reissues invitations with the next version of the key. As with any client-side backup, revocation cannot recall previously downloaded copies.
 
-## Shared workspace API
+## Future roadmap: shared workspace API
 
-The private beta keeps this API disabled unless both `PRIVATE_BETA_ENABLED` and `SHARED_WORKSPACES_ENABLED` are true. It requires an active Business vault. Owners and accepted editors can write, and accepted viewers can read. Membership must carry the current encrypted key grant. Owner cancellation locks the API and reactivation restores access. Owner account deletion removes the vault's workspace records.
+Live workspace collaboration is deferred. Leave `SHARED_WORKSPACES_ENABLED=false` in staging and production. The experimental API requires both `PRIVATE_BETA_ENABLED` and `SHARED_WORKSPACES_ENABLED` are true. It requires an active Business vault. Owners and accepted editors can write, and accepted viewers can read. Membership must carry the current encrypted key grant. Owner cancellation locks the API and reactivation restores access. Owner account deletion removes the vault's workspace records.
 
 - `GET /v1/vaults/:vaultId/workspaces` returns `{workspaces: [{id, revision, keyVersion, updatedAt}]}`.
 - `POST /v1/vaults/:vaultId/workspaces` accepts `{ciphertext, keyVersion}` and returns metadata with revision 1.
