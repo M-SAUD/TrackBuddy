@@ -1,7 +1,72 @@
 import fs from 'node:fs';
+import { once } from 'node:events';
+import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import { _electron as electron,expect,test } from '@playwright/test';
+
+test('restores a local backup through the packaged app and reopens the ledger', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'trackbuddy-restore-e2e-'));
+  const data = path.join(root, 'data');
+  const backups = path.join(root, 'backups');
+  fs.mkdirSync(backups);
+  const options = {
+    executablePath: path.resolve('out/Arham Ledger-win32-x64/arham-ledger.exe'),
+    args: [`--user-data-dir=${data}`],
+  };
+  let application = await electron.launch(options);
+  try {
+    let page = await application.firstWindow();
+    await page.getByLabel(/^PIN/).fill('2468');
+    await page.getByLabel('Confirm PIN').fill('2468');
+    await page.getByRole('button', { name: 'Create PIN' }).click();
+    await page.getByRole('button', { name: 'Explore sample data' }).click();
+    await expect(page.getByText('Sample income', { exact: true })).toBeVisible();
+
+    await application.evaluate(({ dialog }, directory) => {
+      Object.assign(dialog, {
+        showOpenDialog: async () => ({ canceled: false, filePaths: [directory] }),
+      });
+    }, backups);
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Create backup', exact: true }).click();
+    await expect(page.getByText('Backup saved to', { exact: false })).toBeVisible();
+    const [backupName] = fs.readdirSync(backups);
+    assert(backupName, 'Expected a backup directory');
+    expect(backupName).toMatch(/^TrackBuddy-backup-/);
+
+    await page.getByRole('button', { name: 'Accounts', exact: true }).click();
+    await page.getByRole('button', { name: 'Add account', exact: true }).click();
+    await page.getByLabel('Name').fill('Added after backup');
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await expect(page.getByRole('button', { name: /Added after backup/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await application.evaluate(({ dialog, app }, folder) => {
+      Object.assign(dialog, {
+        showOpenDialog: async () => ({ canceled: false, filePaths: [folder] }),
+        showMessageBox: async () => ({ response: 1, checkboxChecked: false }),
+      });
+      // Keep the replacement process under Playwright control.
+      Object.assign(app, { relaunch: () => undefined });
+    }, path.join(backups, backupName));
+    const processExit = once(application.process(), 'exit');
+    await page.getByRole('button', { name: 'Restore backup', exact: true }).click();
+    await processExit;
+
+    application = await electron.launch(options);
+    page = await application.firstWindow();
+    await page.getByLabel('PIN').fill('2468');
+    await page.getByRole('button', { name: 'Unlock' }).click();
+    await expect(page.getByText('Sample income', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Accounts', exact: true }).click();
+    await expect(page.getByRole('button', { name: /Sample account/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Added after backup/ })).toHaveCount(0);
+    expect(fs.existsSync(path.join(data, '.trackbuddy-restore-rollback', 'elite-ledger.sqlite'))).toBe(true);
+  } finally {
+    await application.close().catch(() => undefined);
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test('packaged neutral workspace supports accounts, grouped transactions, edits, and relaunch',async()=>{
  const data=fs.mkdtempSync(path.join(os.tmpdir(),'elite-ledger-e2e-v2-')),executablePath=path.resolve('out/Arham Ledger-win32-x64/arham-ledger.exe');

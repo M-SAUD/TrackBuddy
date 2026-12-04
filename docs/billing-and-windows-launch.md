@@ -29,6 +29,8 @@ Start with a Windows x64 beta. Keep the current Squirrel installer identity and 
 
 Sequence the launch as a private Windows test, a signed free Windows beta on GitHub Releases, then paid cloud access after staging, billing, and backup recovery pass. Link the marketing Download button to a verified installer when one is published. Enable automatic updating only after testing a signed upgrade between two releases on the same installer identity.
 
+The Windows desktop verification workflow runs app checks, tests the packaged app, and verifies a separate unsigned build. To verify a production-configured local package, run `npm run make` with `E2E_BUILD` unset, then run `./scripts/verify-windows-package.ps1` from PowerShell. The verifier checks the Squirrel manifest checksum and package length, the included MIT notice, the packaged executable's Electron fuses, and prints the Setup executable's SHA-256. Signing, installation and upgrade checks, and publication remain separate release steps.
+
 - [GitHub repository licensing](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository)
 - [Electron Forge Windows signing](https://www.electronforge.io/guides/code-signing/code-signing-windows)
 - [Squirrel.Windows artifacts](https://www.electronforge.io/config/makers/squirrel.windows)

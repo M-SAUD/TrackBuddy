@@ -18,7 +18,7 @@
 
 ## Pending
 
-- [ ] Implement and verify v1 migration using representative historical databases and attachments.
+- [ ] Deferred by owner. Implement and verify v1 migration using representative historical databases and attachments when this work is reopened.
 - [x] Add local backup and restore for workspaces and attachments, with integrity checks and a pre-restore rollback copy.
 - [ ] Verify recovery on additional Windows versions and document the app data location.
 - [x] Separate currencies in dashboard category charts and transaction summaries.
@@ -27,7 +27,9 @@
 - [ ] Complete a full keyboard, screen-reader, contrast, and user usability audit.
 - [ ] Unify locale handling and add validated regional settings for additional workspaces.
 - [x] Build a Windows x64 Squirrel installer locally and verify the TrackBuddy MIT notice in its package.
-- [ ] Add Windows CI, publisher signing, clean-install and upgrade checks, and a GitHub Release with a verified installer and checksum.
+- [x] Add a Windows CI workflow and installer verifier.
+- [ ] Verify the Windows workflow on GitHub's hosted runner.
+- [ ] Configure publisher signing, verify clean install and upgrade, and publish a GitHub Release with a signed installer and checksum.
 - [ ] Verify update delivery between signed releases, then link the installer from the marketing site.
 - [ ] Conduct customer interviews and test willingness to pay before setting prices.
 - [ ] Review dependencies, commit history, and public repository security settings before release.
@@ -35,14 +37,16 @@
 
 ## Desktop and marketing site
 
+- [ ] Marketing site redesign is pending owner direction. Site source and deployment work are paused.
 - [x] Verify revised palette, navigation, and first-use flow in the packaged app.
+- [x] Verify local backup, restore, PIN unlock, and rollback copy in a packaged Windows end-to-end test.
 - [x] Apply the teal and stone desktop palette, use the SVG ledger mark, and verify frosted window and workspace bars in the packaged app.
 - [x] Add three sample-data screenshots, keyboard-accessible product previews, and reduced-motion support.
 - [x] Add pricing cards and a complete feature comparison with planned and undecided tiers labeled.
 - [x] Build and verify standalone Astro landing page, public roadmap, pricing, and Wrangler static assets dry run.
 - [x] Push the marketing source to its separate private GitHub repository.
 - [x] Deploy and verify the [marketing site](https://trackbuddy-landing.saudrozf.workers.dev/) with Wrangler.
-- [ ] Connect the landing repository under Cloudflare Workers Builds. Authorize the GitHub integration for this repository and verify a build from main.
+- [ ] Paused with the site redesign. Connect the landing repository under Cloudflare Workers Builds when site work resumes.
 - [ ] Align the Windows installer and installed app name with TrackBuddy. Verify that upgrades preserve existing data and shortcuts when product metadata changes.
 
 ## Release and marketing sequence
