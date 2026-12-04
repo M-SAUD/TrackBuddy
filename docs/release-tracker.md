@@ -43,6 +43,17 @@
 - [x] Push the marketing source to its separate private GitHub repository.
 - [x] Deploy and verify the [marketing site](https://trackbuddy-landing.saudrozf.workers.dev/) with Wrangler.
 - [ ] Connect the landing repository under Cloudflare Workers Builds. Authorize the GitHub integration for this repository and verify a build from main.
+- [ ] Align the Windows installer and installed app name with TrackBuddy. Verify that upgrades preserve existing data and shortcuts when product metadata changes.
+
+## Release and marketing sequence
+
+- [x] Build the programmatic guide hub and three product walkthroughs with original examples, canonical URLs, social metadata, and an XML sitemap.
+- [ ] Recruit 5 to 10 Windows testers. Ask each to install, try the sample, add their own fictional entry, then make and restore a backup. Record installation blockers and first-run confusion.
+- [ ] Record a short demo showing setup, a transaction changing an account balance, and a report export. Publish it alongside the signed download and first-run guide.
+- [ ] Verify the landing host in Search Console, submit the sitemap, and review indexed URLs plus clicks and impressions by query. Recheck the canonical host if a custom domain is added.
+- [ ] Publish GitHub release notes and the download link, then share the demo in relevant Windows, open-source, and freelancer communities where project posts are allowed.
+- [ ] Measure guide visits, download clicks, release asset downloads, and tester-reported activation. Start with site and GitHub measurements plus voluntary feedback.
+- [ ] Expand the guide set only when search or tester feedback shows demand and there is a distinct example or workflow to publish.
 
 ## Cloud backup and privacy
 
@@ -59,6 +70,8 @@
 - [ ] Review encryption, authentication, deletion, metadata handling, and recovery with an independent security reviewer.
 - [x] Verify cloud entitlement, tenant isolation, role and seat checks, quota, and cancellation/reactivation with Worker tests.
 - [ ] Verify interrupted backups, restores on a second device, and quota exhaustion against the private Cloudflare test service.
+- [ ] Decide how customers keep backing up after the vault reaches 1 GB while retaining committed snapshots until account deletion. Cover canceled vaults in capacity planning.
+- [ ] Confirm the sign-in provider and pricing for customer scale. Document the metadata, logs, retention, and deletion in the customer privacy notice.
 - [ ] Complete billing only after the payment gateway is chosen. Keep paid launch disabled until then.
 
 
