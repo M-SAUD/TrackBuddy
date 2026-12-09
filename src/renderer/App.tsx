@@ -1,3 +1,7 @@
+import { StreakProgress } from './components/StreakProgress';
+import { formatMoney, useWorkspaceLocale } from "./components/ui";
+import { Buddy } from "./components/Buddy";
+import { workspaceInputSchema } from "../shared/schemas";
 import {
   useCallback,
   useEffect,
@@ -377,10 +381,21 @@ function LedgerApplication({ onLocked }: { onLocked(): Promise<void> }) {
     [workspaceOpen, setWorkspaceOpen] = useState(false),
     [quickType, setQuickType] = useState<"income" | "expense" | "transfer">(),
     [detailId, setDetailId] = useState<string>(),
-    [setupVersion, setSetupVersion] = useState(0);
+    [setupVersion, setSetupVersion] = useState(0),
+    [celebration, setCelebration] = useState("");
+  useEffect(() => {
+    const handle = (event: Event) => setCelebration((event as CustomEvent<string>).detail);
+    window.addEventListener("trackbuddy-celebration", handle);
+    return () => window.removeEventListener("trackbuddy-celebration", handle);
+  }, []);
   useEffect(() => { const update = () => setSetupVersion((version) => version + 1); window.addEventListener("trackbuddy-setup", update); return () => window.removeEventListener("trackbuddy-setup", update); }, []);
   useEffect(() => {
     void loadWorkspaces();
+    let active = true;
+    void window.ledgerApi.preferences.theme().then((result) => {
+      if (active && result.ok) document.documentElement.dataset.theme = result.data;
+    });
+    return () => { active = false; };
   }, [loadWorkspaces]);
   if (!workspaces.length)
     return (
@@ -539,6 +554,12 @@ function LedgerApplication({ onLocked }: { onLocked(): Promise<void> }) {
           </div>
         </main>
       </div>
+      {celebration && <div className="celebration" role="status">
+        <Buddy expression="cheerful" />
+        <span><strong>Nice work!</strong> {celebration}</span>
+        <Button variant="ghost" aria-label="Dismiss celebration" onClick={() => setCelebration("")}><X /></Button>
+        <span className="celebration-confetti" aria-hidden="true">? ? ? ? ?</span>
+      </div>}
       <AccountModal
         open={accountOpen}
         onOpenChange={setAccountOpen}
@@ -572,13 +593,13 @@ function WorkspaceModal({
           void action.run(
             async () => {
               const created=unwrap(
-                await window.ledgerApi.workspaces.create({
+                await window.ledgerApi.workspaces.create(validateWorkspace({
                   name: value(form, "name"),
-                  locale: navigator.language || "en-US",
+                  locale: value(form, "locale"),
                   currency: value(form, "currency"),
-                  timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
-                  fiscalYearStartMonth: 1,
-                }),
+                  timezone: value(form, "timezone"),
+                  fiscalYearStartMonth: Number(value(form, "fiscal")),
+                })),
               );
               await loadWorkspaces();
               setWorkspace(created.id);
@@ -598,7 +619,10 @@ function WorkspaceModal({
         <Field label="Default currency">
           <CurrencySelect name="currency" />
         </Field>
-        {action.error && <div className="form-error full">{action.error}</div>}
+        <Field label="Locale"><Input name="locale" defaultValue={navigator.language || "en-US"} required /></Field>
+        <Field label="Timezone"><Input name="timezone" defaultValue={Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"} required /></Field>
+        <Field label="Fiscal year starts"><Select name="fiscal" defaultValue="1">{Array.from({length:12},(_,i)=><option key={i+1} value={i+1}>{new Intl.DateTimeFormat("en",{month:"long",timeZone:"UTC"}).format(new Date(Date.UTC(2024,i,1)))}</option>)}</Select></Field>
+        {action.error && <div className="form-error full" role="alert">{action.error}</div>}
         <div className="modal-actions full">
           <Button
             type="button"
@@ -659,16 +683,20 @@ function readSetup(id: string): SetupPreferences {
   return { purpose: "personal", goals: [] };
 }
 function saveSetup(id: string, setup: SetupPreferences) { localStorage.setItem(preferencesKey(id), JSON.stringify(setup)); window.dispatchEvent(new Event("trackbuddy-setup")); }
-function Buddy() { return <svg className="buddy" viewBox="0 0 96 96" role="img" aria-label="TrackBuddy mascot"><rect x="12" y="20" width="72" height="60" rx="18" fill="var(--buddy-body, #0c66e4)"/><path d="M24 20v-3c0-6 5-10 11-10h26c6 0 11 4 11 10v3" fill="none" stroke="var(--buddy-ink, #172b4d)" strokeWidth="5" strokeLinecap="round"/><rect x="22" y="33" width="52" height="34" rx="11" fill="var(--buddy-face, #e9f2ff)"/><circle cx="38" cy="48" r="3" fill="var(--buddy-ink, #172b4d)"/><circle cx="58" cy="48" r="3" fill="var(--buddy-ink, #172b4d)"/><path d="M42 56c3 3 9 3 12 0" fill="none" stroke="var(--buddy-ink, #172b4d)" strokeWidth="3" strokeLinecap="round"/><path d="M30 80v5m36-5v5" stroke="var(--buddy-ink, #172b4d)" strokeWidth="5" strokeLinecap="round"/></svg>; }
+function validateWorkspace(input: Parameters<typeof workspaceInputSchema.parse>[0]) {
+  const result = workspaceInputSchema.safeParse(input);
+  if (!result.success) throw new Error(result.error.issues.map((issue) => issue.message).join(" "));
+  return result.data;
+}
 function Onboarding({ onCreated }: { onCreated(): Promise<void> }) {
   const [step, setStep] = useState(0), [purpose, setPurpose] = useState<SetupPreferences["purpose"]>("personal"), [goals, setGoals] = useState<string[]>(["transactions"]), [error, setError] = useState(""), [busy, setBusy] = useState(false);
   const [name, setName] = useState(""), [currency, setCurrency] = useState("LKR"), [locale, setLocale] = useState(navigator.language || "en-US"), [timezone, setTimezone] = useState(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"), [fiscal, setFiscal] = useState(1);
   const finish = async (demo = false) => { setBusy(true); setError(""); try {
-    const workspace = demo ? unwrap(await window.ledgerApi.workspaces.createDemo()) : unwrap(await window.ledgerApi.workspaces.create({ name: name.trim(), locale, currency, timezone, fiscalYearStartMonth: fiscal }));
+    const workspace = demo ? unwrap(await window.ledgerApi.workspaces.createDemo()) : unwrap(await window.ledgerApi.workspaces.create(validateWorkspace({ name: name.trim(), locale, currency, timezone, fiscalYearStartMonth: fiscal })));
     saveSetup(workspace.id, { purpose, goals }); await onCreated(); useLedgerStore.getState().setWorkspace(workspace.id);
   } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not create workspace"); } finally { setBusy(false); } };
   return <main className="auth-page onboarding"><Dialog.Root open><Dialog.Portal><Dialog.Overlay className="modal-overlay"/><Dialog.Content className="modal setup-modal" onEscapeKeyDown={(event)=>event.preventDefault()} onInteractOutside={(event)=>event.preventDefault()}>
-    <div className="setup-heading"><Buddy/><div><Dialog.Title>{step === 0 ? "Make TrackBuddy yours" : step === 1 ? "What would you like to do?" : "Create your first workspace"}</Dialog.Title><Dialog.Description>{step === 0 ? "A private place to understand your money, saved on this device." : step === 1 ? "Choose your priorities. You can change these later." : "Keep a set of accounts and transactions together."}</Dialog.Description></div></div>
+    <div className="setup-heading"><Buddy expression={step === 0 ? "welcome" : step === 1 ? "curious" : "cheerful"} /><div><Dialog.Title>{step === 0 ? "Make TrackBuddy yours" : step === 1 ? "What would you like to do?" : "Create your first workspace"}</Dialog.Title><Dialog.Description>{step === 0 ? "A private place to understand your money, saved on this device." : step === 1 ? "Choose your priorities. You can change these later." : "Keep a set of accounts and transactions together."}</Dialog.Description></div></div>
     <p className="setup-progress">Step {step + 1} of 3</p>
     {step === 0 && <fieldset className="setup-options"><legend>How will you use TrackBuddy?</legend>{([['personal','Personal finances'],['business','Business finances']] as const).map(([id,label])=><label className="setup-choice" key={id}><input type="radio" checked={purpose===id} onChange={()=>setPurpose(id)}/><span><strong>{label}</strong><small>{id==='personal'?'Keep everyday spending and income in view.':'Follow income, expenses, invoices, and bills.'}</small></span></label>)}</fieldset>}
     {step === 1 && <fieldset className="setup-options"><legend>Main uses</legend>{goalChoices.map(([id,label])=><label className="setup-choice" key={id}><input type="checkbox" checked={goals.includes(id)} onChange={(event)=>setGoals(event.target.checked?[...goals,id]:goals.filter((item)=>item!==id))}/><span>{label}</span></label>)}</fieldset>}
@@ -714,11 +742,11 @@ function Dashboard({ workspace, onAccountOpen, onTransactionOpen, onCategoriesOp
     [dashboardLoading, setDashboardLoading] = useState(false),
     [customOpen, setCustomOpen] = useState(false),
     chartGroups = useMemo(() => {
-      const grouped = new Map<string, Array<{name: string; amount: number}>>();
+      const grouped = new Map<string, Array<{name: string; amount: number; exactAmount: string}>>();
       for (const kind of ["income", "expenses"] as const) {
         for (const section of dashboard?.[kind] ?? []) {
           const rows = grouped.get(section.currency) ?? [];
-          rows.push({ name: kind === "income" ? "Income" : "Expenses", amount: Number(section.total) });
+          rows.push({ name: kind === "income" ? "Income" : "Expenses", amount: Number(section.total), exactAmount: section.total });
           grouped.set(section.currency, rows);
         }
       }
@@ -754,15 +782,17 @@ function Dashboard({ workspace, onAccountOpen, onTransactionOpen, onCategoriesOp
   };
   return (
     <>
+      <StreakProgress workspace={workspace} revision={transactions} />
       {!loading && !hasEntry && <section className="getting-started" aria-labelledby="getting-started-title">
+        <Buddy expression={hasAccount ? "cheerful" : "welcome"} />
         <div><h2 id="getting-started-title">{hasAccount ? "Record your first transaction" : "Start with an account"}</h2>
           <p>{hasAccount ? "Add income or an expense to see your activity and balance here." : "Add a bank or cash account so you can record income and expenses."}</p></div>
         {!hasAccount ? <Button onClick={onAccountOpen}>Add an account</Button> : firstCategory ? <Button onClick={() => onTransactionOpen(firstCategory.kind)}>Record a transaction</Button> : <Button onClick={onCategoriesOpen}>Create a category</Button>}
       </section>}
       {(hasEntry || hasAccount) && <div className="dashboard-toolbar">
         <div className="dashboard-periods" role="group" aria-label="Dashboard date range">
-          {[["this-month", "This month"], ["last-month", "Last month"], ["this-year", "This year"], ["last-six-months", "Last 6 months"]].map(([key, label]) => <Button key={key} type="button" variant={period === key ? "primary" : "secondary"} onClick={() => selectPeriod(key!)}>{label}</Button>)}
-          <Button type="button" variant={customOpen ? "primary" : "secondary"} aria-expanded={customOpen} onClick={() => setCustomOpen((open) => !open)}>Custom range</Button>
+          {[["this-month", "This month"], ["last-month", "Last month"], ["this-year", "This year"], ["last-six-months", "Last 6 months"]].map(([key, label]) => <Button key={key} type="button" variant={period === key ? "primary" : "secondary"} aria-pressed={period === key} onClick={() => selectPeriod(key!)}>{label}</Button>)}
+          <Button type="button" variant={customOpen ? "primary" : "secondary"} aria-expanded={customOpen} aria-pressed={period === "custom"} onClick={() => setCustomOpen((open) => !open)}>Custom range</Button>
           {customOpen && <><Input aria-label="Dashboard start date" type="date" value={customFrom} onChange={(event) => setCustomFrom(event.target.value)} /><Input aria-label="Dashboard end date" type="date" value={customTo} onChange={(event) => setCustomTo(event.target.value)} /><Button type="button" variant={period === "custom" ? "primary" : "secondary"} onClick={applyCustomRange}>Apply</Button></>}
         </div>
         <Button variant="secondary" onClick={() => void refresh()}>
@@ -771,7 +801,7 @@ function Dashboard({ workspace, onAccountOpen, onTransactionOpen, onCategoriesOp
       </div>}
       {rangeError && <div className="form-error dashboard-range-error" role="alert">{rangeError}</div>}
       {dashboardLoading && <div className="dashboard-loading" role="status">Updating dashboard…</div>}
-      {(hasEntry || hasAccount) && <div className="metric-grid">
+      {dashboard && !dashboardLoading && (hasEntry || hasAccount) && <div className="metric-grid">
         <Metric label="Included balance" sections={dashboard?.balances} />
         <Metric label="Income" sections={dashboard?.income} />
         <Metric label="Expenses" sections={dashboard?.expenses} />
@@ -784,18 +814,17 @@ function Dashboard({ workspace, onAccountOpen, onTransactionOpen, onCategoriesOp
           <small>Recurring and overdue items</small>
         </Card>
       </div>}
-      {hasEntry && <div className="dashboard-grid">
+      {dashboard && !dashboardLoading && hasEntry && <div className="dashboard-grid">
         <Card>
           <div className="card-title">
             <div>
-              <span>SELECTED RANGE</span>
               <h2>Income and spending</h2>
             </div>
           </div>
           {chartGroups.length ? chartGroups.map(([currency, chart]) => (
             <div key={currency} className="currency-chart">
               <h3>{currency}</h3>
-              <div className="chart"><ResponsiveContainer>
+              <div className="chart" aria-hidden="true"><ResponsiveContainer>
                 <BarChart data={chart}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} />
                   <XAxis dataKey="name" />
@@ -804,6 +833,9 @@ function Dashboard({ workspace, onAccountOpen, onTransactionOpen, onCategoriesOp
                   <Bar dataKey="amount" fill="var(--chart-blue)" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer></div>
+              <dl className="chart-values" aria-label={`Income and spending in ${currency}`}>
+                {chart.map((row) => <div key={row.name}><dt>{row.name}</dt><dd><Money value={row.exactAmount} currency={currency} /></dd></div>)}
+              </dl>
             </div>
           )) : (
             <Empty
@@ -815,7 +847,6 @@ function Dashboard({ workspace, onAccountOpen, onTransactionOpen, onCategoriesOp
         <Card>
           <div className="card-title">
             <div>
-              <span>LATEST ACTIVITY</span>
               <h2>Recent entries</h2>
             </div>
           </div>
@@ -841,24 +872,24 @@ function Dashboard({ workspace, onAccountOpen, onTransactionOpen, onCategoriesOp
           )}
         </Card>
       </div>}
-      {hasEntry && <div className="dashboard-grid category-charts">
+      {dashboard && !dashboardLoading && hasEntry && <div className="dashboard-grid category-charts">
         {(["income", "expenses"] as const).map((kind) => {
           const sections = dashboard?.[kind] ?? [], title = kind === "income" ? "Income by category" : "Spending by category";
-          const colors = ["#175cd3", "#5276a5", "#596a82", "#6d91bc", "#43526a", "#8297b2"];
+          const colors = ["var(--category-first, #175cd3)", "#5276a5", "#596a82", "#6d91bc", "#43526a", "#8297b2"];
           return <Card key={kind} className="pie-card"><div className="card-title"><h2>{title}</h2></div>
             {sections.length ? sections.map((section) => {
               const pieData = pieDataFor(section), total = pieData.reduce((sum, row) => sum + row.amount, 0);
               return <div className="currency-chart" key={section.currency}>
                 <h3>{section.currency}</h3>
                 <p className="sr-only">{title} in {section.currency}. {pieData.length} categories, totaling {total}.</p>
-                <div className="pie-chart"><ResponsiveContainer><PieChart>
+                <div className="pie-chart" aria-hidden="true"><ResponsiveContainer><PieChart>
                   <Pie data={pieData} dataKey="amount" nameKey="name" innerRadius="58%" outerRadius="80%" paddingAngle={2}>
                     {pieData.map((row, index) => <Cell key={row.id} fill={colors[index]} />)}
                   </Pie>
-                  <Tooltip formatter={(amount, name) => [new Intl.NumberFormat(undefined, { style: "currency", currency: section.currency }).format(Number(amount)), name]} />
+                  <Tooltip formatter={(amount, name) => [formatMoney(Number(amount), section.currency, workspace.locale), name]} />
                 </PieChart></ResponsiveContainer></div>
                 <div className="pie-breakdown">{pieData.map((row, index) => <div key={row.id}>
-                  <i style={{ backgroundColor: colors[index] }} />
+                  <i aria-hidden="true" style={{ backgroundColor: colors[index] }} />
                   <span>{row.name} <small>{Math.round((row.amount / (total || 1)) * 100)}%</small></span>
                   <Money value={String(row.amount)} currency={section.currency} />
                 </div>)}</div>
@@ -877,22 +908,11 @@ function Metric({
   label: string;
   sections?: Array<{ currency: string; total: string }>;
 }) {
-  const first = sections?.[0];
   return (
     <Card className="metric">
       <span>{label}</span>
-      <strong>
-        {first ? (
-          <Money value={first.total} currency={first.currency} />
-        ) : (
-          <span>—</span>
-        )}
-      </strong>
-      <small>
-        {sections && sections.length > 1
-          ? `${sections.length} currencies kept separate`
-          : "Current period"}
-      </small>
+      {sections?.length ? <div className="metric-values">{sections.map((section) => <strong key={section.currency}><span className="metric-currency">{section.currency}</span> <Money value={section.total} currency={section.currency} /></strong>)}</div> : <strong>?</strong>}
+      <small>{sections && sections.length > 1 ? "Currencies shown separately" : "Current period"}</small>
     </Card>
   );
 }
@@ -1254,6 +1274,25 @@ function TransactionModal({
           unwrap(
             await window.ledgerApi.attachments.add(workspace.id, posted.id),
           );
+        if (!entry) {
+          window.dispatchEvent(new CustomEvent("trackbuddy-recorded", { detail: workspace.id }));
+          const demo = await window.ledgerApi.workspaces.isDemo(workspace.id);
+          if (demo.ok && !demo.data) {
+            const result = await window.ledgerApi.transactions.list(workspace.id);
+            if (result.ok) {
+              const count = result.data.filter(item => !item.deletedAt && ["income", "expense", "transfer"].includes(item.type)).length;
+              if (count === 1 || count === 100) {
+                const key = `trackbuddy:milestone:${workspace.id}:${count}`;
+                try {
+                  if (!localStorage.getItem(key)) {
+                    localStorage.setItem(key, "1");
+                    window.dispatchEvent(new CustomEvent("trackbuddy-celebration", { detail: count === 1 ? "You recorded your first transaction." : "You recorded 100 transactions." }));
+                  }
+                } catch { /* Posting succeeds even if browser storage is unavailable. */ }
+              }
+            }
+          }
+        }
       },
       () => { onOpenChange(false); void onSaved?.(); },
     );
@@ -1700,17 +1739,18 @@ function AccountEditModal({
     </Modal>
   );
 }
-function BalanceAdjustmentModal({open,onOpenChange,account}:{open:boolean;onOpenChange(value:boolean):void;account:FinancialAccount}){const action=useAction(),submit=(event:FormEvent<HTMLFormElement>)=>{event.preventDefault();const form=new FormData(event.currentTarget);void action.run(async()=>{unwrap(await window.ledgerApi.accounts.adjustBalance(account.id,{date:value(form,'date'),desiredBalance:value(form,'balance'),note:value(form,'note')}))},()=>onOpenChange(false))};return <Modal open={open} onOpenChange={onOpenChange} title="Adjust account balance" description={`Current balance: ${new Intl.NumberFormat('en-LK',{style:'currency',currency:account.currency}).format(Number(account.balance))}. This posts an audited adjustment.`}><form className="form-grid" onSubmit={submit}><Field label="Date"><Input name="date" type="date" defaultValue={today()} required/></Field><Field label="Desired current balance"><Input name="balance" defaultValue={account.balance} inputMode="decimal" required/></Field><Field label="Note"><Input name="note" placeholder="Reason for this adjustment"/></Field>{action.error&&<div className="form-error full" role="alert">{action.error}</div>}<div className="modal-actions full"><Button type="button" variant="secondary" onClick={()=>onOpenChange(false)}>Cancel</Button><Button disabled={action.busy}>Post adjustment</Button></div></form></Modal>}
+function BalanceAdjustmentModal({open,onOpenChange,account}:{open:boolean;onOpenChange(value:boolean):void;account:FinancialAccount}){const locale=useWorkspaceLocale(),action=useAction(),submit=(event:FormEvent<HTMLFormElement>)=>{event.preventDefault();const form=new FormData(event.currentTarget);void action.run(async()=>{unwrap(await window.ledgerApi.accounts.adjustBalance(account.id,{date:value(form,'date'),desiredBalance:value(form,'balance'),note:value(form,'note')}))},()=>onOpenChange(false))};return <Modal open={open} onOpenChange={onOpenChange} title="Adjust account balance" description={`Current balance: ${formatMoney(account.balance, account.currency, locale)}. This posts an audited adjustment.`}><form className="form-grid" onSubmit={submit}><Field label="Date"><Input name="date" type="date" defaultValue={today()} required/></Field><Field label="Desired current balance"><Input name="balance" defaultValue={account.balance} inputMode="decimal" required/></Field><Field label="Note"><Input name="note" placeholder="Reason for this adjustment"/></Field>{action.error&&<div className="form-error full" role="alert">{action.error}</div>}<div className="modal-actions full"><Button type="button" variant="secondary" onClick={()=>onOpenChange(false)}>Cancel</Button><Button disabled={action.busy}>Post adjustment</Button></div></form></Modal>}
 export { BalanceAdjustmentModal };
 
 function RefreshingBalanceAdjustmentModal({open,onOpenChange,account,onSaved}:{open:boolean;onOpenChange(value:boolean):void;account:FinancialAccount;onSaved():void|Promise<void>}) {
+  const locale = useWorkspaceLocale();
   const action=useAction();
   const submit=(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault();
     const form=new FormData(event.currentTarget);
     void action.run(async()=>{unwrap(await window.ledgerApi.accounts.adjustBalance(account.id,{date:value(form,"date"),desiredBalance:value(form,"balance"),note:value(form,"note")}));},()=>{onOpenChange(false);void onSaved();});
   };
-  return <Modal open={open} onOpenChange={onOpenChange} title="Adjust account balance" description={`Current balance: ${new Intl.NumberFormat("en-LK",{style:"currency",currency:account.currency}).format(Number(account.balance))}. This posts an audited adjustment.`}>
+  return <Modal open={open} onOpenChange={onOpenChange} title="Adjust account balance" description={`Current balance: ${formatMoney(account.balance, account.currency, locale)}. This posts an audited adjustment.`}>
     <form className="form-grid" onSubmit={submit}><Field label="Date"><Input name="date" type="date" defaultValue={today()} required/></Field><Field label="Desired current balance"><Input name="balance" defaultValue={account.balance} inputMode="decimal" required/></Field><Field label="Note"><Input name="note" placeholder="Reason for this adjustment"/></Field>{action.error&&<div className="form-error full" role="alert">{action.error}</div>}<div className="modal-actions full"><Button type="button" variant="secondary" onClick={()=>onOpenChange(false)}>Cancel</Button><Button disabled={action.busy}>Post adjustment</Button></div></form>
   </Modal>;
 }
@@ -2692,7 +2732,7 @@ function Reports({ workspace }: { workspace: Workspace }) {
                   return <section className="trend-report" key={currency}>
                     <h3>{currency}</h3>
                     <div className="trend-chart">
-                      <ResponsiveContainer><BarChart data={points}><CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="month" /><YAxis /><Tooltip formatter={(amount, name) => [new Intl.NumberFormat("en-LK", { style: "currency", currency }).format(Number(amount)), name]} /><Legend /><Bar dataKey="income" name="Income" fill="#1f845a" radius={[4, 4, 0, 0]} /><Bar dataKey="expenses" name="Expenses" fill="#c9372c" radius={[4, 4, 0, 0]} /></BarChart></ResponsiveContainer>
+                      <ResponsiveContainer><BarChart data={points}><CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="month" /><YAxis /><Tooltip formatter={(amount, name) => [formatMoney(Number(amount), currency, workspace.locale), name]} /><Legend /><Bar dataKey="income" name="Income" fill="#1f845a" radius={[4, 4, 0, 0]} /><Bar dataKey="expenses" name="Expenses" fill="#c9372c" radius={[4, 4, 0, 0]} /></BarChart></ResponsiveContainer>
                     </div>
                     <div className="report-section trend-breakdown">{points.map((point) => <div key={point.month}><span>{point.month}</span><span>Income <Money value={point.income} currency={currency} tone="income" /> Expenses <Money value={point.expenses} currency={currency} tone="expense" /></span></div>)}</div>
                   </section>;
@@ -2821,10 +2861,11 @@ function SettingsPage({ workspace }: { workspace: Workspace }) {
           <p className="muted">Choose a theme for this device.</p>
           <div className="theme-grid">
             {(
-              ["vercel", "midnight", "dark", "peach", "pink"] as AppTheme[]
+              ["vercel", "midnight", "dark", "peach", "pink", "citrus"] as AppTheme[]
             ).map((item) => (
               <button
                 key={item}
+                aria-pressed={theme === item}
                 className={
                   theme === item ? "theme-option selected" : "theme-option"
                 }

@@ -17,6 +17,22 @@ describe('schema v2',()=>{
  it('preserves a v1 database and attachments until migration is available',()=>{closeDatabase();const file=path.join(directory,'elite-ledger.sqlite'),legacy=new DatabaseSync(file);legacy.exec("CREATE TABLE profiles(id TEXT); INSERT INTO profiles VALUES('legacy'); PRAGMA user_version=1;");legacy.close();const attachments=path.join(directory,'attachments');fs.mkdirSync(attachments);fs.writeFileSync(path.join(attachments,'receipt.pdf'),'old');expect(()=>openDatabase(directory)).toThrow('have not been changed');const check=new DatabaseSync(file);expect(check.prepare('SELECT id FROM profiles').get()).toEqual({id:'legacy'});expect((check.prepare('PRAGMA user_version').get() as {user_version:number}).user_version).toBe(1);check.close();expect(fs.readFileSync(path.join(attachments,'receipt.pdf'),'utf8')).toBe('old')});
 });
 
+describe('workspace regional validation',()=>{
+ it('rejects invalid regional settings without changing existing data',()=>{const existing=workspace(),input={name:'Another',locale:'en-US',currency:'USD',timezone:'UTC',fiscalYearStartMonth:1};for(const change of [{locale:'invalid_locale'},{timezone:'Not/AZone'}]) expect(()=>service.createWorkspace({...input,...change})).toThrow();expect(service.listWorkspaces()).toHaveLength(1);expect(service.listCategories(existing.id).length).toBeGreaterThan(0);expect(service.createWorkspace({...input,locale:' en-GB ',timezone:' Europe/London ' } )).toMatchObject({locale:'en-GB',timezone:'Europe/London'});});
+});
+
+describe('recording history',()=>{
+ it('uses original recording times, excludes deleted and sample records, and does not count a correction as a new recording',()=>{
+  const {w,cash,income}=setup();
+  const original=service.createTransaction({workspaceId:w.id,date:'2020-01-01',type:'income',amount:'10',toAccountId:cash.id,categoryId:income.id});
+  const replacement=service.replaceTransaction(original.id,{workspaceId:w.id,date:'2026-01-01',type:'income',amount:'11',toAccountId:cash.id,categoryId:income.id});
+  expect(service.recordingTimes(w.id)).toEqual([original.createdAt]);
+  expect(service.recordingTimes(service.createDemo().id)).toEqual([]);
+  service.removeTransaction(replacement.id);
+  expect(service.recordingTimes(w.id)).toEqual([original.createdAt]);
+ });
+});
+
 describe('sample workspaces',()=>{
  it('isolates sample records and only permits removal of marked demos',()=>{const real=workspace(),demo=service.createDemo();expect(service.listTransactions(demo.id).length).toBeGreaterThanOrEqual(2);expect(service.listTransactions(real.id)).toEqual([]);expect(()=>service.removeDemo(real.id)).toThrow('Only a sample');service.removeDemo(demo.id);expect(service.listWorkspaces().map((item)=>item.id)).toEqual([real.id]);expect(service.listCategories(real.id).length).toBeGreaterThan(0)});
 });

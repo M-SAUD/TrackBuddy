@@ -216,11 +216,9 @@ html:is(:not([data-theme]), [data-theme="vercel"]) .input:focus {
 html:is(:not([data-theme]), [data-theme="vercel"]) .modal-overlay {
   background: rgb(34 40 36 / .43);
 }
-html:is(:not([data-theme]), [data-theme="vercel"]) .buddy {
-  --buddy-body: var(--brand);
-  --buddy-face: var(--selection);
-  --buddy-ink: var(--ink);
-}
+.empty .buddy { width: 52px; height: auto; margin-bottom: 8px; }
+.getting-started .buddy { width: 56px; height: auto; flex: none; }
+.getting-started > div { flex: 1; }
 html:is(:not([data-theme]), [data-theme="vercel"]) .titlebar,
 html:is(:not([data-theme]), [data-theme="vercel"]) .topbar {
   background: var(--chrome-glass) !important;
@@ -272,3 +270,84 @@ html:is(:not([data-theme]), [data-theme="vercel"]) .getting-started {
   background: var(--selection);
   border: 1px solid #c7d8cd;
 }
+
+
+/* Desktop ledger refresh: compact controls, calmer surfaces, visible states. */
+:root { font-family: "Segoe UI", system-ui, sans-serif; }
+.card { border-radius: 16px !important; }
+.button, .input, .sidebar nav button, .sidebar-settings, .sidebar-more summary { border-radius: 10px !important; }
+.modal, .action-menu { border-radius: 16px; }
+.page-content { padding-top: 28px; }
+.page-header h1 { letter-spacing: -.02em; }
+.page-header .eyebrow { display: none; }
+.sidebar nav button, .sidebar-settings { min-height: 40px; }
+.button:not(:disabled), .sidebar nav button, .sidebar-settings { transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease; }
+:where(button, input, select, summary, [role="menuitem"]):focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }
+.input { color: var(--ink); caret-color: var(--brand); }
+.input::placeholder { color: var(--muted); opacity: 1; }
+::selection { background: var(--brand); color: var(--on-brand); }
+.metric-grid, .dashboard-grid { gap: 14px; margin-bottom: 14px; }
+.metric { padding: 18px !important; min-width: 0; }
+.metric > span { font-size: .8rem; }
+.metric > strong, .metric-values strong { display: block; margin-top: 10px; font-size: 1.2rem; line-height: 1.25; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.metric-values strong + strong { margin-top: 6px; font-size: 1rem; }
+.metric-currency { font-size: .72rem; color: var(--muted); }
+.dashboard-grid .card { min-width: 0; padding: 20px; }
+.dashboard-grid .card-title h2 { margin: 0; font-size: 1rem; }
+.chart-values { display: grid; gap: 6px; margin: 10px 0 0; font-size: .8rem; }
+.chart-values > div { display: flex; justify-content: space-between; gap: 12px; }
+.chart-values dt { color: var(--muted); }
+.chart-values dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pie-breakdown > div { font-size: .8rem; }
+.pie-breakdown small { font-size: .75rem; }
+html[data-theme="peach"] { --muted: #705044; }
+html[data-theme="pink"] { --muted: #76405c; }
+@media (max-width: 760px) { .page-content { padding: 20px 14px; } .dashboard-grid .card { padding: 16px; } .theme-grid { grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; } }
+
+.field > span { color: var(--muted); }
+html[data-theme="midnight"] .input, html[data-theme="dark"] .input { background: var(--glass-strong); color: var(--ink); }
+html[data-theme="midnight"] .input:hover, html[data-theme="dark"] .input:hover { background: var(--soft); }
+
+/* Citrus uses a pale canvas and white ledger surfaces with a burnt-orange accent. */
+html[data-theme="citrus"] {
+  --canvas: #f5f5f3; --ink: #252420; --muted: #5e5a54; --line: #dedbd7;
+  --glass: white; --glass-line: var(--line); --glass-strong: white;
+  --brand: #b53912; --brand-hover: #97300e; --on-brand: white;
+  --soft: #fff0e8; --focus-color: #9b300c; --chart-blue: #e85522; --category-first: #d94c1d;
+  --danger: #aa2736; --success: #17673e;
+}
+.theme-swatch.citrus { background: #e85522; }
+html[data-theme="citrus"] .workspace { color: var(--ink); }
+html[data-theme="citrus"] .sidebar { background: white !important; border-color: var(--line); }
+html[data-theme="citrus"] .sidebar :is(button, summary, span, .sidebar-brand > div) { color: var(--ink); }
+html[data-theme="citrus"] .sidebar :is(button, summary):hover { background: var(--soft); color: var(--brand); }
+html[data-theme="citrus"] .sidebar [aria-current="page"] { background: var(--brand); color: white; }
+html[data-theme="citrus"] .sidebar :is(.sidebar-brand,.sidebar-settings,.sidebar-more > div) { border-color: var(--line); }
+html[data-theme="citrus"] .sidebar :focus-visible { outline: 2px solid var(--focus-color); outline-offset: -2px; }
+html[data-theme="citrus"] .card { box-shadow: none; }
+
+/* Buddy greets users once when a first-use prompt appears. */
+@media (prefers-reduced-motion: no-preference) {
+  .setup-heading .buddy, .getting-started .buddy {
+    transform-origin: 50% 80%;
+    animation: buddy-greeting 650ms cubic-bezier(.2, .8, .2, 1) both;
+  }
+  @keyframes buddy-greeting {
+     0% { opacity: 0; transform: translateY(8px) rotate(-5deg); }
+    65% { opacity: 1; transform: translateY(-2px) rotate(3deg); }
+    100% { opacity: 1; transform: translateY(0) rotate(0); }
+  }
+}
+
+.celebration { position: fixed; z-index: 105; right: 24px; bottom: 24px; width: min(390px, calc(100vw - 48px)); display: flex; align-items: center; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--glass); color: var(--ink); box-shadow: 0 12px 28px #0003; }
+.celebration .buddy { width: 58px; height: auto; flex: none; }
+.celebration > span:nth-child(2) { flex: 1; font-size: .86rem; }
+.celebration strong { display: block; }
+.celebration-confetti { position: absolute; inset: -15px 10px auto; color: var(--brand); text-align: center; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) { .celebration-confetti { animation: buddy-greeting 800ms ease-out both; } }
+
+.streak-panel { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; padding:16px 20px; border:1px solid var(--line); border-radius:16px; background:var(--glass); color:var(--ink); }
+.streak-panel h2 { margin-bottom:4px; }.streak-panel p { font-size:.86rem; }.streak-panel small { font-size:.75rem; }
+.streak-reminder { display:flex; align-items:center; gap:8px; font-size:.8rem; cursor:pointer; }.streak-reminder input { accent-color:var(--brand); }
+.streak-message { flex-basis:100%; display:flex; align-items:center; gap:10px; color:var(--ink); font-size:.85rem; }.streak-message .buddy { width:40px; height:auto; }.streak-message button { margin-left:auto; border:0; background:transparent; color:var(--brand); text-decoration:underline; }

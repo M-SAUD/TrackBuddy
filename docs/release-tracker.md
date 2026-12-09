@@ -18,6 +18,53 @@ Use [AGENTS.md](../AGENTS.md) and the [desktop goal prompt](app-goal-prompt.md) 
 - [ ] Choose a payment gateway. See the [billing and Windows launch guide](billing-and-windows-launch.md).
 - [ ] Validate storage, email, payment, and support costs before offering subscriptions.
 
+## Current module: workspace regional settings
+
+- [x] First and additional workspaces accept valid locale and time zone settings, show actionable errors for invalid entries, and create no partial workspace on validation failure. Existing workspaces remain unchanged.
+- Dependency: shared workspace validation, creation IPC, and SQLite transaction. Whole-app locale formatting remains open.
+- Validation (2026-12-04): `npm run typecheck`, `npm run lint`, `npm test` (39 tests), `npm run build`, `E2E_BUILD=1 npm run package` (PowerShell environment variable), and `npm run test:e2e` (4 packaged Windows tests) passed. The first E2E run exposed an incorrect test selector; the corrected full suite passed. Build reports a large renderer chunk warning.
+- Audit: validation occurs before writes; no migration, deletion, ledger calculation, or installer identity changes. Errors use an alert for assistive technology. Existing regional display is not consistently applied throughout the app. This development package is not a signed public release; additional Windows recovery, independent accounting and accessibility reviews, and signing/upgrade verification remain open.
+
+## Current module: dashboard accessibility and desktop visual refresh
+
+- [x] Dashboard date controls are keyboard-operable, chart values are available as text, all currencies remain separately visible, and loading or errors do not present invented totals.
+- [x] Refresh shared desktop surfaces with rounded controls and focus states; verify dashboard text and selected controls for contrast in each theme, reduced motion, and normal/minimum window sizes.
+- Dependency: renderer dashboard, preload and reports IPC, existing ledger calculations; no financial semantics or schema changes. Independent accounting and full accessibility review remain separate.
+- Validation (2026-12-04): `npm run typecheck`, `npm run lint`, `npm test` (39 tests), `npm run build`, `$env:E2E_BUILD='1'; npm run package`, and `npm run test:e2e` (4 tests) passed. The first unit run timed out in the existing cloud snapshot test under concurrent checks; a standalone full rerun passed. Build retains the large renderer chunk warning.
+- Audit: dashboard values use existing report calculations and currencies remain separate; no changes to SQLite, backups, attachments, authentication, or installer identity. The packaged development test covers representative keyboard and contrast cases, not a full screen-reader or accessibility audit. Additional Windows recovery, independent accounting and accessibility reviews, signing and upgrade verification remain open.
+
+## Citrus theme and desktop demo
+
+- Acceptance: select Citrus in Appearance, reopen the app with the same theme, and read the dashboard at desktop and narrow widths. Capture the offline expense workflow with fictional data for the marketing site. Depends on the existing device theme preference.
+- [x] Citrus persists after PIN unlock on relaunch. The local site preview includes a 13.8-second captioned recording of a fictional purchase and its balance change.
+- Verification: desktop typecheck, lint, build, Windows development packaging and all four packaged tests passed. All 39 unit tests passed with `npm test -- --maxWorkers=1` after two default runs timed out in the existing cloud snapshot test. The Astro build generated six pages. Verified playback, captions, scroll effects, reduced motion and horizontal fit in Chrome at 1280px and 390px. Public deployment and signed installer release remain pending.
+
+## Wallet mascot
+
+- [x] Show three hand-drawn SVG expressions during setup and a decorative wallet beside empty-state guidance. Verify onboarding and an empty workspace in the packaged Windows app. Depends only on renderer components. See the [expression sheet](buddy-expressions.svg).
+- Passed typecheck, lint, 39 unit tests, build, Windows development packaging and all four packaged end-to-end tests. Inspected the packaged onboarding and empty-workspace screenshots.
+
+## Current module: monetary locale display
+
+- [x] Monetary values and chart tooltips follow the selected workspace locale, including after switching workspaces. Invalid historical locales fall back safely. Ledger values remain unchanged.
+- Dependency: existing workspace list and renderer formatting. Date and timezone behavior remains a separate review.
+- 2026-12-09: typecheck, lint, build and 39 tests with `npm test -- --maxWorkers=1` passed. Packaging failed with network access denied; an escalated retry stalled during Electron download and was stopped. Packaged Windows tests and direct locale-switch verification remain open. Build reports the existing large chunk warning.
+- 2026-12-09 continuation: typecheck, lint, build, 40 tests with `npm test -- --maxWorkers=1`, Windows development package and all four packaged tests passed. Packaged tests confirmed US and German number formats after switching fictional workspaces. An initial added test incorrectly expected a PIN prompt on renderer reload and was corrected.
+- Scope audit: display-only change, including balance adjustment dialogs. No SQLite, ledger, attachment, backup or installer changes. Regional date and timezone formatting remain open.
+
+## Buddy greeting and engagement
+
+- [x] Buddy greets users on onboarding and first-entry guidance, with reduced motion respected. The in-app mark now uses a friendly wallet. First and 100th transaction celebrations exclude sample workspaces and are dismissible. First-record celebration passed in the packaged app.
+- [x] Add the owner-selected recording-day streak, 10-day celebration, optional in-app reminders, and matching Windows icon. The 100-record milestone and failure, restore, and accessibility cases need broader verification. Milestone acknowledgement and reminder preferences use device browser storage and are not included in backups.
+- Verification: typecheck and lint passed. All 40 unit tests passed with a 15-second timeout after the cloud snapshot test timed out at five seconds. Windows development package and four packaged tests passed.
+
+## Current module: recording streak and reminders
+
+- [x] Progress reflects consecutive calendar days of actual transaction recording in the workspace timezone, including days that span month and year boundaries. Corrections, sample records, and backdated transaction dates do not create additional days.
+- [x] The tenth consecutive day receives one celebration. An optional in-app reminder defaults off, is dismissible, and appears only while the app is open.
+- Dependency: existing journal creation timestamps, validated IPC, workspace timezone and local device preferences. No database migration or financial semantics changes.
+- Validation: typecheck, lint, build, 44 tests using `npm test -- --maxWorkers=1 --testTimeout=15000`, four packaged Windows tests, `npm run make` with E2E_BUILD unset, and `./scripts/verify-windows-package.ps1` passed. Tests cover timezone/day boundaries, missed days, correction history, sample exclusion, 10-day calculation, first-record celebration and reminder opt-in. A signed release and additional accessibility and restore validation remain open.
+
 ## Pending
 
 - [ ] Deferred by owner. Implement and verify v1 migration using representative historical databases and attachments when this work is reopened.
@@ -39,7 +86,7 @@ Use [AGENTS.md](../AGENTS.md) and the [desktop goal prompt](app-goal-prompt.md) 
 
 ## Desktop and marketing site
 
-- [ ] Marketing site redesign is pending owner direction. Site source and deployment work are paused.
+- [ ] The owner requested a site redesign. The revised source and demo are complete locally on the separate site branch; review and production deployment remain pending.
 - [x] Verify revised palette, navigation, and first-use flow in the packaged app.
 - [x] Verify local backup, restore, PIN unlock, and rollback copy in a packaged Windows end-to-end test.
 - [x] Apply the teal and stone desktop palette, use the SVG ledger mark, and verify frosted window and workspace bars in the packaged app.

@@ -5,7 +5,7 @@ export type CategoryKind = 'income' | 'expense';
 export type AccountClass = 'asset' | 'liability' | 'equity' | 'income' | 'expense';
 export type EntryType = 'income' | 'expense' | 'transfer' | 'adjustment' | 'manual' | 'invoice' | 'bill' | 'payment' | 'recurring' | 'reversal';
 export type DocumentKind = 'invoice' | 'bill';
-export type AppTheme = 'vercel' | 'midnight' | 'dark' | 'peach' | 'pink';
+export type AppTheme = 'vercel' | 'midnight' | 'dark' | 'peach' | 'pink' | 'citrus';
 export interface ApiError { code: string; message: string; fieldErrors?: Record<string, string>; details?: unknown }
 export type Result<T> = { ok: true; data: T } | { ok: false; error: ApiError };
 export interface Workspace { id: Id; name: string; locale: string; currency: string; timezone: string; fiscalYearStartMonth: number; createdAt: string }
@@ -44,7 +44,7 @@ export interface LedgerApi {
   categories: { list(workspaceId: Id, includeArchived?: boolean): Promise<Result<Category[]>>; create(input: CategoryCreateInput): Promise<Result<Category>>; update(id: Id, input: CategoryUpdateInput): Promise<Result<Category>>; archive(id: Id, value: boolean): Promise<Result<void>>; delete(id: Id): Promise<Result<void>> };
   contacts: { list(workspaceId: Id): Promise<Result<Contact[]>>; create(input: Omit<Contact, 'id' | 'isArchived'>): Promise<Result<Contact>> };
   taxes: { list(workspaceId: Id): Promise<Result<TaxRate[]>>; create(input: Omit<TaxRate, 'id' | 'isArchived'>): Promise<Result<TaxRate>> };
-  transactions: { list(workspaceId: Id, filters?: Record<string, string>): Promise<Result<JournalEntry[]>>; create(input: TransactionInput): Promise<Result<JournalEntry>>; replace(id: Id, input: TransactionInput): Promise<Result<JournalEntry>>; remove(id: Id, note?: string): Promise<Result<void>>; restore(id: Id): Promise<Result<void>>; reconcile(id: Id, value: boolean): Promise<Result<void>> };
+  transactions: { recordingTimes(workspaceId: Id): Promise<Result<string[]>>; list(workspaceId: Id, filters?: Record<string, string>): Promise<Result<JournalEntry[]>>; create(input: TransactionInput): Promise<Result<JournalEntry>>; replace(id: Id, input: TransactionInput): Promise<Result<JournalEntry>>; remove(id: Id, note?: string): Promise<Result<void>>; restore(id: Id): Promise<Result<void>>; reconcile(id: Id, value: boolean): Promise<Result<void>> };
   documents: { list(workspaceId: Id, kind?: DocumentKind): Promise<Result<LedgerDocument[]>>; create(input: DocumentInput): Promise<Result<LedgerDocument>>; pay(id: Id, accountId: Id, date: string): Promise<Result<LedgerDocument>> };
   recurring: { list(workspaceId: Id): Promise<Result<{ rules: RecurringRule[]; occurrences: RecurringOccurrence[] }>>; create(input: Omit<RecurringRule, 'id' | 'isActive'>): Promise<Result<RecurringRule>>; post(occurrenceId: Id): Promise<Result<JournalEntry>>; skip(occurrenceId: Id): Promise<Result<void>> };
   budgets: { list(workspaceId: Id): Promise<Result<Budget[]>>; upsert(input: Omit<Budget, 'id' | 'categoryName' | 'actualAmount'>): Promise<Result<Budget>> };

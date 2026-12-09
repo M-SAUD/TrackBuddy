@@ -19,21 +19,51 @@ The app stores data locally. **The PIN locks the application; it does not encryp
 
 Version 1 databases are not automatically migrated. This version stops without changing them; retain a backup and the earlier app until a tested migration is available.
 
-## Development
+## Set up from the repository
 
-Requires Node.js 22.12 or newer and npm. The packaged release configuration currently targets Windows.
+On Windows x64, install Node.js 22.12 or later and Git, then open PowerShell:
 
-```sh
+```powershell
+git clone https://github.com/M-SAUD/TrackBuddy.git
+cd TrackBuddy
 npm ci
 npm start
+```
+
+For this development branch, run `git switch trackbuddy/local-backup-cloud-foundation` after cloning if it is available on the remote. The first launch asks you to create an app PIN. Choose **Explore sample data** to try fictional records.
+
+Run the project checks with:
+
+```powershell
 npm run typecheck
 npm run lint
 npm test
 npm run build
-npm run package
-npm run test:e2e
 ```
 
-The packaged end-to-end test requires a special test build first: in PowerShell run `$env:E2E_BUILD="1"; npm run package`, then `npm run test:e2e`. Do not distribute this test build. Electron Forge packages the desktop app. The renderer uses React and TypeScript, with a restricted preload bridge to the Electron main process and a local SQLite database via Node's `node:sqlite`.
+To test the packaged app on Windows, enable the test build and run Playwright:
+
+```powershell
+$env:E2E_BUILD = "1"
+npm run package
+npm run test:e2e
+Remove-Item Env:E2E_BUILD
+```
+
+## Create a Windows installer
+
+Use Windows x64 with Node.js and dependencies installed. Open a fresh PowerShell session, or remove `E2E_BUILD` if it was set for tests, then run:
+
+```powershell
+Remove-Item Env:E2E_BUILD -ErrorAction SilentlyContinue
+npm run make
+./scripts/verify-windows-package.ps1
+```
+
+Electron Forge creates a Squirrel Setup executable, full NUPKG and RELEASES manifest in `out/make/squirrel.windows/x64/`. The verifier checks package contents and prints the Setup SHA-256. A locally built installer is unsigned unless signing is configured. Public distribution requires the separate signing, clean-install and upgrade checks in the [Windows launch guide](docs/billing-and-windows-launch.md). The package identity and data directory are intentionally retained for upgrades.
+
+TrackBuddy shows a workspace recording streak based on the date a transaction was actually recorded in the workspace time zone. Reminders are optional, displayed inside the app while it is open, and stored on this device. The database and attachments remain local, and local backups are unencrypted.
+
+The renderer uses React and TypeScript with a restricted preload bridge to the Electron main process and SQLite.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), the [feature tracker](docs/feature-tracker.md), and the [release tracker](docs/release-tracker.md). Licensed under [MIT](LICENSE).

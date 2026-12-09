@@ -58,6 +58,7 @@ export function registerIpc(attachments: AttachmentsService, allowedOrigins: str
   register('contacts:create', (_e, input) => ledgerService.createContact(input));
   register('taxes:list', (_e, workspaceId) => ledgerService.listTaxRates(workspaceId));
   register('taxes:create', (_e, input) => ledgerService.createTaxRate(input));
+  register('transactions:recording-times', (_e, workspaceId) => ledgerService.recordingTimes(z.string().min(1).max(100).parse(workspaceId)));
   register('transactions:list', (_e, workspaceId, filters) => ledgerService.listTransactions(workspaceId, filters));
   register('transactions:create', (_e, input) => ledgerService.createTransaction(input));
   register('transactions:replace', (_e, entryId, input) => ledgerService.replaceTransaction(entryId, input));
@@ -146,6 +147,6 @@ export function registerIpc(attachments: AttachmentsService, allowedOrigins: str
   register('auth:remove-hello', (_e, pin) => authService.removeHello(pin), false);
 }
 
-const themes = new Set<AppTheme>(['vercel','midnight','dark','peach','pink']);
+const themes = new Set<AppTheme>(['vercel','midnight','dark','peach','pink','citrus']);
 function getTheme(): AppTheme { return (getSqlite().prepare("SELECT value FROM settings WHERE key='app_theme'").get() as {value?: string}|undefined)?.value as AppTheme || 'vercel'; }
 function setTheme(theme: AppTheme): AppTheme { if (!themes.has(theme)) throw new Error('Unsupported theme'); getSqlite().prepare("INSERT INTO settings(key,value,updated_at) VALUES('app_theme',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at").run(theme,new Date().toISOString()); return theme; }
