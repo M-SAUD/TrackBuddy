@@ -13,6 +13,9 @@ import {
 import {
   ArrowLeft,
   ArrowLeftRight,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Check,
   BookOpen,
   CalendarClock,
   Calculator,
@@ -510,8 +513,9 @@ function LedgerApplication({ onLocked }: { onLocked(): Promise<void> }) {
                     {(!accounts.some((account) => !account.isArchived) || !categories.some((category) => !category.isArchived && category.kind === "income") || !categories.some((category) => !category.isArchived && category.kind === "expense")) && <DropdownMenu.Label className="quick-add-help">Create an active account and matching category to enable every option.</DropdownMenu.Label>}
                     {(["income", "expense", "transfer"] as const).map((type) => {
                       const disabled = !accounts.some((account) => !account.isArchived) || (type !== "transfer" && !categories.some((category) => !category.isArchived && category.kind === type));
+                      const Icon = { income: ArrowDownLeft, expense: ArrowUpRight, transfer: ArrowLeftRight }[type];
                       return <DropdownMenu.Item key={type} className="action-item" disabled={disabled} onSelect={() => setQuickType(type)}>
-                        Add {type}
+                        <Icon size={17} aria-hidden="true" /> Add {type}
                       </DropdownMenu.Item>;
                     })}
                   </DropdownMenu.Content>
@@ -698,7 +702,7 @@ function Onboarding({ onCreated }: { onCreated(): Promise<void> }) {
   return <main className="auth-page onboarding"><Dialog.Root open><Dialog.Portal><Dialog.Overlay className="modal-overlay"/><Dialog.Content className="modal setup-modal" onEscapeKeyDown={(event)=>event.preventDefault()} onInteractOutside={(event)=>event.preventDefault()}>
     <div className="setup-heading"><Buddy expression={step === 0 ? "welcome" : step === 1 ? "curious" : "cheerful"} /><div><Dialog.Title>{step === 0 ? "Make TrackBuddy yours" : step === 1 ? "What would you like to do?" : "Create your first workspace"}</Dialog.Title><Dialog.Description>{step === 0 ? "A private place to understand your money, saved on this device." : step === 1 ? "Choose your priorities. You can change these later." : "Keep a set of accounts and transactions together."}</Dialog.Description></div></div>
     <p className="setup-progress">Step {step + 1} of 3</p>
-    {step === 0 && <fieldset className="setup-options"><legend>How will you use TrackBuddy?</legend>{([['personal','Personal finances'],['business','Business finances']] as const).map(([id,label])=><label className="setup-choice" key={id}><input type="radio" checked={purpose===id} onChange={()=>setPurpose(id)}/><span><strong>{label}</strong><small>{id==='personal'?'Keep everyday spending and income in view.':'Follow income, expenses, invoices, and bills.'}</small></span></label>)}</fieldset>}
+    {step === 0 && <fieldset className="setup-options"><legend>How will you use TrackBuddy?</legend>{([['personal','Personal finances'],['business','Business finances']] as const).map(([id,label])=><label className="setup-choice" key={id}><input type="radio" name="workspace-purpose" checked={purpose===id} onChange={()=>setPurpose(id)}/><span><strong>{label}</strong><small>{id==='personal'?'Keep everyday spending and income in view.':'Follow income, expenses, invoices, and bills.'}</small></span></label>)}</fieldset>}
     {step === 1 && <fieldset className="setup-options"><legend>Main uses</legend>{goalChoices.map(([id,label])=><label className="setup-choice" key={id}><input type="checkbox" checked={goals.includes(id)} onChange={(event)=>setGoals(event.target.checked?[...goals,id]:goals.filter((item)=>item!==id))}/><span>{label}</span></label>)}</fieldset>}
     {step === 2 && <div className="form-grid"><Field label="Workspace name"><Input value={name} onChange={(event)=>setName(event.target.value)} placeholder={purpose==='personal'?'My finances':'My business'} autoFocus/></Field><Field label="Currency"><Select value={currency} onChange={(event)=>setCurrency(event.target.value)}>{['LKR','USD','EUR','GBP','INR','AUD','CAD','JPY'].map((item)=><option key={item}>{item}</option>)}</Select></Field><Field label="Locale"><Input value={locale} onChange={(event)=>setLocale(event.target.value)}/></Field><Field label="Timezone"><Input value={timezone} onChange={(event)=>setTimezone(event.target.value)}/></Field><Field label="Fiscal year starts"><Select value={fiscal} onChange={(event)=>setFiscal(Number(event.target.value))}>{Array.from({length:12},(_,i)=><option key={i+1} value={i+1}>{new Intl.DateTimeFormat('en',{month:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2024,i,1)))}</option>)}</Select></Field></div>}
     {error && <div className="form-error" role="alert">{error}</div>}
@@ -788,6 +792,11 @@ function Dashboard({ workspace, onAccountOpen, onTransactionOpen, onCategoriesOp
         <div><h2 id="getting-started-title">{hasAccount ? "Record your first transaction" : "Start with an account"}</h2>
           <p>{hasAccount ? "Add income or an expense to see your activity and balance here." : "Add a bank or cash account so you can record income and expenses."}</p></div>
         {!hasAccount ? <Button onClick={onAccountOpen}>Add an account</Button> : firstCategory ? <Button onClick={() => onTransactionOpen(firstCategory.kind)}>Record a transaction</Button> : <Button onClick={onCategoriesOpen}>Create a category</Button>}
+        <ol className="setup-checklist" aria-label="Getting started progress">
+          <li><Check aria-hidden="true" /> Workspace ready</li>
+          <li aria-current={!hasAccount ? "step" : undefined}>{hasAccount ? <Check aria-hidden="true" /> : <WalletCards aria-hidden="true" />} {hasAccount ? "Account ready" : "Add your first account"}</li>
+          <li aria-current={hasAccount ? "step" : undefined}><ReceiptText aria-hidden="true" /> Record your first transaction</li>
+        </ol>
       </section>}
       {(hasEntry || hasAccount) && <div className="dashboard-toolbar">
         <div className="dashboard-periods" role="group" aria-label="Dashboard date range">
@@ -803,8 +812,8 @@ function Dashboard({ workspace, onAccountOpen, onTransactionOpen, onCategoriesOp
       {dashboardLoading && <div className="dashboard-loading" role="status">Updating dashboard…</div>}
       {dashboard && !dashboardLoading && (hasEntry || hasAccount) && <div className="metric-grid">
         <Metric label="Included balance" sections={dashboard?.balances} />
-        <Metric label="Income" sections={dashboard?.income} />
-        <Metric label="Expenses" sections={dashboard?.expenses} />
+        <Metric label="Income" sections={dashboard.income} emptyCurrency={workspace.currency} />
+        <Metric label="Expenses" sections={dashboard.expenses} emptyCurrency={workspace.currency} />
         <Card className="metric">
           <span>Needs attention</span>
           <strong>
@@ -904,14 +913,16 @@ function Dashboard({ workspace, onAccountOpen, onTransactionOpen, onCategoriesOp
 function Metric({
   label,
   sections,
+  emptyCurrency,
 }: {
   label: string;
+  emptyCurrency?: string;
   sections?: Array<{ currency: string; total: string }>;
 }) {
   return (
     <Card className="metric">
       <span>{label}</span>
-      {sections?.length ? <div className="metric-values">{sections.map((section) => <strong key={section.currency}><span className="metric-currency">{section.currency}</span> <Money value={section.total} currency={section.currency} /></strong>)}</div> : <strong>?</strong>}
+      {sections?.length ? <div className="metric-values">{sections.map((section) => <strong key={section.currency}><span className="metric-currency">{section.currency}</span> <Money value={section.total} currency={section.currency} /></strong>)}</div> : <strong>{emptyCurrency ? <Money value="0" currency={emptyCurrency} /> : "No accounts included"}</strong>}
       <small>{sections && sections.length > 1 ? "Currencies shown separately" : "Current period"}</small>
     </Card>
   );
@@ -2803,6 +2814,8 @@ function Audit() {
 }
 function SettingsPage({ workspace }: { workspace: Workspace }) {
   const [status, setStatus] = useState<{ helloEnrolled: boolean }>(),
+    [guideOpen, setGuideOpen] = useState(false),
+    [sampleMessage, setSampleMessage] = useState(""),
     [available, setAvailable] = useState(false),
     [message, setMessage] = useState(""),
     [theme, setTheme] = useState<AppTheme>("vercel"),
@@ -2842,20 +2855,53 @@ function SettingsPage({ workspace }: { workspace: Workspace }) {
         title="Settings"
         description="Workspace defaults and application access."
       />
-      <div className="two-column">
+      <div className="settings-layout">
+        <nav className="settings-index" aria-label="Settings sections" onClick={event => {
+          const link = (event.target as HTMLElement).closest("a");
+          const destination = link?.hash.slice(1);
+          if (destination) {
+            event.preventDefault();
+            const section = document.getElementById(destination);
+            section?.focus({ preventScroll: true });
+            section?.scrollIntoView({ block: "start" });
+          }
+        }}>
+          <a href="#settings-workspace">Workspace</a>
+          <a href="#settings-device">Appearance &amp; security</a>
+          <a href="#settings-backup">Backup &amp; cloud</a>
+        </nav>
+        <section tabIndex={-1} id="settings-workspace" aria-labelledby="settings-workspace-title">
+          <h2 className="settings-group-title" id="settings-workspace-title">Workspace</h2>
+          <div className="settings-grid">
         <Card>
-          <h2>Local backup</h2>
-          <p className="muted">Back up all workspaces and attachments to a folder you choose. The backup is not encrypted, so store it somewhere secure.</p>
-          <p className="muted">Restoring replaces current data and the PIN with those in the backup. TrackBuddy will ask for confirmation and restart.</p>
-          <div className="backup-actions">
-            <Button disabled={backupBusy} onClick={() => { setBackupBusy(true); setBackupMessage(""); void window.ledgerApi.backup.create().then((result) => { if (!result.ok) setBackupMessage(result.error.message); else if (result.data) setBackupMessage(`Backup saved to ${result.data}`); }).catch(() => setBackupMessage("Could not create the backup. Try again.")).finally(() => setBackupBusy(false)); }}>Create backup</Button>
-            <Button variant="secondary" disabled={backupBusy} onClick={() => { setBackupBusy(true); setBackupMessage(""); void window.ledgerApi.backup.restore().then((result) => { if (!result.ok) setBackupMessage(result.error.message); }).catch(() => setBackupMessage("Could not restore the backup. Try again.")).finally(() => setBackupBusy(false)); }}>Restore backup</Button>
+          <h2>{workspace.name}</h2>
+          <div className="settings-list">
+            <div>
+              <span>Locale</span>
+              <strong>{workspace.locale}</strong>
+            </div>
+            <div>
+              <span>Currency</span>
+              <strong>{workspace.currency}</strong>
+            </div>
+            <div>
+              <span>Timezone</span>
+              <strong>{workspace.timezone}</strong>
+            </div>
           </div>
-          {backupMessage && <p role="status" className="backup-message">{backupMessage}</p>}
         </Card>
-        <CloudBackupPanel />
         <Card><h2>Your priorities</h2><p className="muted">Selected sections appear first in the sidebar. All sections remain available.</p><Field label="Use"><Select value={setup.purpose} onChange={(event)=>{const next={...setup,purpose:event.target.value as SetupPreferences["purpose"]};setSetup(next);saveSetup(workspace.id,next)}}><option value="personal">Personal</option><option value="business">Business</option></Select></Field><div className="setup-options">{goalChoices.map(([id,label])=><label className="setup-choice" key={id}><input type="checkbox" checked={setup.goals.includes(id)} onChange={(event)=>{const next={...setup,goals:event.target.checked?[...setup.goals,id]:setup.goals.filter((item)=>item!==id)};setSetup(next);saveSetup(workspace.id,next)}}/>{label}</label>)}</div></Card>
-        <Card><h2>Sample workspace</h2><p className="muted">Explore example transactions in a separate workspace.</p>{isDemo ? <Button variant="danger" onClick={()=>{if(window.confirm("Remove this sample workspace and everything in it?")) void window.ledgerApi.workspaces.removeDemo(workspace.id).then(async (result)=>{if(result.ok){localStorage.removeItem(preferencesKey(workspace.id));await useLedgerStore.getState().loadWorkspaces()}else setMessage(result.error.message)})}}>Remove sample workspace</Button> : <Button variant="secondary" onClick={()=>void window.ledgerApi.workspaces.createDemo().then(async (result)=>{if(result.ok){await useLedgerStore.getState().loadWorkspaces();useLedgerStore.getState().setWorkspace(result.data.id)}else setMessage(result.error.message)})}>Open sample workspace</Button>}{message && <p role="status">{message}</p>}</Card>
+        <Card><h2>Sample workspace</h2><p className="muted">Explore example transactions in a separate workspace.</p>{isDemo ? <Button variant="danger" onClick={()=>{if(window.confirm("Remove this sample workspace and everything in it?")) void window.ledgerApi.workspaces.removeDemo(workspace.id).then(async (result)=>{if(result.ok){localStorage.removeItem(preferencesKey(workspace.id));await useLedgerStore.getState().loadWorkspaces()}else setSampleMessage(result.error.message)})}}>Remove sample workspace</Button> : <Button variant="secondary" onClick={()=>void window.ledgerApi.workspaces.createDemo().then(async (result)=>{if(result.ok){await useLedgerStore.getState().loadWorkspaces();useLedgerStore.getState().setWorkspace(result.data.id)}else setSampleMessage(result.error.message)})}>Open sample workspace</Button>}{sampleMessage && <p role="status">{sampleMessage}</p>}</Card>
+        <Card>
+          <h2>Getting started</h2>
+          <p className="muted">Find your way from an empty workspace to your first recorded transaction.</p>
+          <Button variant="secondary" onClick={() => setGuideOpen(true)}><BookOpen aria-hidden="true" /> Open quick guide</Button>
+        </Card>
+          </div>
+        </section>
+        <section tabIndex={-1} id="settings-device" aria-labelledby="settings-device-title">
+          <h2 className="settings-group-title" id="settings-device-title">Appearance &amp; security</h2>
+          <div className="settings-grid">
         <Card>
           <h2>Appearance</h2>
           <p className="muted">Choose a theme for this device.</p>
@@ -2882,23 +2928,6 @@ function SettingsPage({ workspace }: { workspace: Workspace }) {
           </div>
         </Card>
         <Card>
-          <h2>{workspace.name}</h2>
-          <div className="settings-list">
-            <div>
-              <span>Locale</span>
-              <strong>{workspace.locale}</strong>
-            </div>
-            <div>
-              <span>Currency</span>
-              <strong>{workspace.currency}</strong>
-            </div>
-            <div>
-              <span>Timezone</span>
-              <strong>{workspace.timezone}</strong>
-            </div>
-          </div>
-        </Card>
-        <Card>
           <h2>Windows Hello</h2>
           <p className="muted">
             Use the device platform authenticator alongside your PIN.
@@ -2921,7 +2950,33 @@ function SettingsPage({ workspace }: { workspace: Workspace }) {
           </div>
           {message && <div className="info-box">{message}</div>}
         </Card>
+          </div>
+        </section>
+        <section tabIndex={-1} id="settings-backup" aria-labelledby="settings-backup-title">
+          <h2 className="settings-group-title" id="settings-backup-title">Backup &amp; cloud</h2>
+          <div className="settings-grid">
+        <Card>
+          <h2>Local backup</h2>
+          <p className="muted">Back up all workspaces and attachments to a folder you choose. The backup is not encrypted, so store it somewhere secure.</p>
+          <p className="muted">Restoring replaces current data and the PIN with those in the backup. TrackBuddy will ask for confirmation and restart.</p>
+          <div className="backup-actions">
+            <Button disabled={backupBusy} onClick={() => { setBackupBusy(true); setBackupMessage(""); void window.ledgerApi.backup.create().then((result) => { if (!result.ok) setBackupMessage(result.error.message); else if (result.data) setBackupMessage(`Backup saved to ${result.data}`); }).catch(() => setBackupMessage("Could not create the backup. Try again.")).finally(() => setBackupBusy(false)); }}>Create backup</Button>
+            <Button variant="secondary" disabled={backupBusy} onClick={() => { setBackupBusy(true); setBackupMessage(""); void window.ledgerApi.backup.restore().then((result) => { if (!result.ok) setBackupMessage(result.error.message); }).catch(() => setBackupMessage("Could not restore the backup. Try again.")).finally(() => setBackupBusy(false)); }}>Restore backup</Button>
+          </div>
+          {backupMessage && <p role="status" className="backup-message">{backupMessage}</p>}
+        </Card>
+        <CloudBackupPanel />
+          </div>
+        </section>
       </div>
+      <Modal open={guideOpen} onOpenChange={setGuideOpen} title="Your first transaction" description="Follow these steps in your own workspace or practice in the sample workspace.">
+        <ol className="settings-guide">
+          <li><strong>Create a workspace.</strong> Choose New workspace and name it for your personal or business finances.</li>
+          <li><strong>Add an account.</strong> Open Accounts and add the cash or bank account you want to track.</li>
+          <li><strong>Record a transaction.</strong> Use Quick Add to choose income, expense, or transfer, then review the new balance in Overview.</li>
+          <li><strong>Make a backup.</strong> Open Settings and choose Create backup under Backup &amp; cloud.</li>
+        </ol>
+      </Modal>
     </>
   );
 }

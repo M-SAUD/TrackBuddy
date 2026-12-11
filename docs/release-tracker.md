@@ -65,6 +65,12 @@ Use [AGENTS.md](../AGENTS.md) and the [desktop goal prompt](app-goal-prompt.md) 
 - Dependency: existing journal creation timestamps, validated IPC, workspace timezone and local device preferences. No database migration or financial semantics changes.
 - Validation: typecheck, lint, build, 44 tests using `npm test -- --maxWorkers=1 --testTimeout=15000`, four packaged Windows tests, `npm run make` with E2E_BUILD unset, and `./scripts/verify-windows-package.ps1` passed. Tests cover timezone/day boundaries, missed days, correction history, sample exclusion, 10-day calculation, first-record celebration and reminder opt-in. A signed release and additional accessibility and restore validation remain open.
 
+## Desktop onboarding and visual polish
+
+- Acceptance: npm prints TrackBuddy, focus rings remain visible at a thinner width, Quick Add items have icons, Citrus navigation stays legible, and empty monetary periods show zero. First-run guidance leads to a real post, Settings provides a repeatable guide, and Buddy motion respects reduced motion.
+- Scope: desktop renderer and npm metadata. Keep Squirrel identity, installed executable, data path, accounting semantics, and cloud entitlements. See the [desktop launch playbook](desktop-launch-playbook.md) for open-source readiness, publishing, cloud account setup, monetization and the competitor comparison.
+- Verification (2026-12-10): typecheck, lint, 44 unit tests, and build passed. The Windows development package and all four packaged tests passed, including the zero amount, Quick Add icons, first-run checklist, Citrus Settings contrast, and quick guide. The renderer build reports its existing large chunk warning. Native Windows notifications, a supported upgrade test, and release signing remain open.
+
 ## Pending
 
 - [ ] Deferred by owner. Implement and verify v1 migration using representative historical databases and attachments when this work is reopened.

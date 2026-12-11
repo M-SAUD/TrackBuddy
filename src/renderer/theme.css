@@ -128,7 +128,7 @@ body { background: #f4f7fb; }
 .sidebar nav button:hover,.sidebar-settings:hover{background:rgba(148,163,184,.14);color:#f8fafc}
 .sidebar nav button.active{background:#234570;box-shadow:none;color:#eff6ff;font-weight:650}
 .sidebar nav button:focus-visible,.sidebar-settings:focus-visible{outline:2px solid #93c5fd;outline-offset:2px}
-.sidebar-settings{margin:14px 2px 2px;padding-inline:11px;color:#cbd5e1;border-top:1px solid rgba(148,163,184,.16);border-radius:0;padding-top:14px}
+.sidebar-settings{margin:14px 2px 2px;color:#cbd5e1}
 
 @media(max-width:1100px){.category-charts{grid-template-columns:1fr}.category-charts .pie-chart{height:180px}}
 @media(max-width:760px){.dashboard-toolbar{margin-bottom:var(--space-100)}.dashboard-toolbar .button{min-height:36px;height:36px}.metric{min-height:82px!important}.sidebar-settings{min-height:44px}}
@@ -210,13 +210,11 @@ html:is(:not([data-theme]), [data-theme="vercel"]) .badge:not(.green, .amber, .r
 html:is(:not([data-theme]), [data-theme="vercel"]) .input {
   background: var(--glass);
 }
-html:is(:not([data-theme]), [data-theme="vercel"]) .input:focus {
-  box-shadow: var(--focus-ring);
-}
+
 html:is(:not([data-theme]), [data-theme="vercel"]) .modal-overlay {
   background: rgb(34 40 36 / .43);
 }
-.empty .buddy { width: 52px; height: auto; margin-bottom: 8px; }
+.empty-icon { width: 24px; height: 24px; color: var(--muted); margin-bottom: 10px; }
 .getting-started .buddy { width: 56px; height: auto; flex: none; }
 .getting-started > div { flex: 1; }
 html:is(:not([data-theme]), [data-theme="vercel"]) .titlebar,
@@ -322,7 +320,11 @@ html[data-theme="citrus"] .workspace { color: var(--ink); }
 html[data-theme="citrus"] .sidebar { background: white !important; border-color: var(--line); }
 html[data-theme="citrus"] .sidebar :is(button, summary, span, .sidebar-brand > div) { color: var(--ink); }
 html[data-theme="citrus"] .sidebar :is(button, summary):hover { background: var(--soft); color: var(--brand); }
-html[data-theme="citrus"] .sidebar [aria-current="page"] { background: var(--brand); color: white; }
+html[data-theme="citrus"] .sidebar :is(button, summary)[aria-current="page"] {
+  background: var(--soft);
+  color: #8e2c10;
+  font-weight: 700;
+}
 html[data-theme="citrus"] .sidebar :is(.sidebar-brand,.sidebar-settings,.sidebar-more > div) { border-color: var(--line); }
 html[data-theme="citrus"] .sidebar :focus-visible { outline: 2px solid var(--focus-color); outline-offset: -2px; }
 html[data-theme="citrus"] .card { box-shadow: none; }
@@ -331,7 +333,17 @@ html[data-theme="citrus"] .card { box-shadow: none; }
 @media (prefers-reduced-motion: no-preference) {
   .setup-heading .buddy, .getting-started .buddy {
     transform-origin: 50% 80%;
-    animation: buddy-greeting 650ms cubic-bezier(.2, .8, .2, 1) both;
+    animation: buddy-greeting 650ms cubic-bezier(.2, .8, .2, 1) both, buddy-idle 3.8s 900ms ease-in-out 1;
+  }
+  .celebration .buddy, .streak-message .buddy { animation: buddy-wiggle 620ms ease-in-out; }
+  @keyframes buddy-idle {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-3px); }
+  }
+  @keyframes buddy-wiggle {
+    0%, 100% { transform: rotate(0); }
+    25%, 75% { transform: rotate(-5deg); }
+    50% { transform: rotate(5deg); }
   }
   @keyframes buddy-greeting {
      0% { opacity: 0; transform: translateY(8px) rotate(-5deg); }
@@ -351,3 +363,34 @@ html[data-theme="citrus"] .card { box-shadow: none; }
 .streak-panel h2 { margin-bottom:4px; }.streak-panel p { font-size:.86rem; }.streak-panel small { font-size:.75rem; }
 .streak-reminder { display:flex; align-items:center; gap:8px; font-size:.8rem; cursor:pointer; }.streak-reminder input { accent-color:var(--brand); }
 .streak-message { flex-basis:100%; display:flex; align-items:center; gap:10px; color:var(--ink); font-size:.85rem; }.streak-message .buddy { width:40px; height:auto; }.streak-message button { margin-left:auto; border:0; background:transparent; color:var(--brand); text-decoration:underline; }
+
+/* Keep keyboard focus clear with a single thin ring. */
+html .input:focus { box-shadow: none; }
+html .input:focus-visible { outline: 1px solid var(--focus-color); outline-offset: 1px; }
+.workspace-select > div:nth-child(2) { min-width: 0; gap: 3px; }
+.workspace-select .input { height: 32px; padding: 0 6px; width: clamp(120px, 19vw, 230px); min-width: 0; text-overflow: ellipsis; }
+.quick-add-menu .action-item { display: flex; align-items: center; gap: 10px; color: var(--ink); }
+.quick-add-menu { background: var(--glass); color: var(--ink); }
+.quick-add-menu .action-item[data-highlighted] { background: var(--soft); }
+.transaction-summary > div { min-height: 76px; padding: 13px 14px; }
+.transaction-summary strong { margin-top: 6px; }
+.transaction-summary strong .money { font-size: .95rem; letter-spacing: normal; text-transform: none; }
+.getting-started { flex-wrap: wrap; }
+.setup-checklist { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 16px; flex: 1 0 100%; padding: 12px 0 0; margin: 0; border-top: 1px solid var(--line); }
+.setup-checklist li { display: flex; align-items: center; gap: 6px; font-size: .8rem; color: var(--muted); }
+.setup-checklist li[aria-current="step"] { color: var(--ink); font-weight: 700; }
+.setup-checklist svg { width: 16px; height: 16px; }
+.settings-layout { display: grid; gap: 26px; }
+.settings-layout > section { scroll-margin-top: 88px; }
+.settings-index { display: flex; gap: 6px 20px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+.settings-index a { color: var(--ink); font-size: .85rem; text-decoration: none; }
+.settings-index a:hover { text-decoration: underline; }
+.settings-group-title { margin: 0 0 10px; font-size: 1.08rem; }
+.settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.settings-grid .card { min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.settings-grid .card > .button { align-self: flex-start; }
+.settings-grid .setup-options { margin: 0; gap: 4px; }
+.settings-grid .setup-choice { padding: 7px 9px; }
+.settings-grid .theme-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.settings-guide { padding-left: 22px; display: grid; gap: 12px; font-size: .9rem; }
+@media (max-width: 960px) { .settings-grid { grid-template-columns: minmax(0, 1fr); } }

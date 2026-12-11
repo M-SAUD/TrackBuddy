@@ -103,6 +103,11 @@ test('packaged neutral workspace supports accounts, grouped transactions, edits,
   await expect(window.getByRole('heading',{name:'Start with an account'})).toBeVisible();await window.screenshot({path:'test-results/getting-started.png'});await window.getByRole('button',{name:'Add an account'}).click();
   await window.getByLabel('Name').fill('E2E Cash');await window.getByLabel('Opening amount').fill('100');await window.getByRole('button',{name:'Create account'}).click();
   await expect(window.getByRole('heading',{name:'Record your first transaction'})).toBeVisible();
+  await expect(window.getByRole('list',{name:'Getting started progress'})).toContainText('Account ready');
+  await expect(window.locator('.metric').filter({hasText:'Income'}).locator('.money')).toContainText('0.00');
+  await window.getByRole('button',{name:'Quick Add'}).click();
+  await expect(window.getByRole('menuitem',{name:'Add expense'}).locator('svg')).toBeVisible();
+  await window.keyboard.press('Escape');
   await window.getByRole('button',{name:'Transactions',exact:true}).click();await window.getByRole('button',{name:'New transaction'}).click();
   await window.getByRole('textbox',{name:'Amount',exact:true}).fill('25');await window.getByLabel('From account').selectOption({index:1});await window.getByLabel('Category').click();await window.getByRole('button',{name:'Groceries / Food',exact:true}).click();await window.getByRole('button',{name:'Post transaction'}).click();
   await expect(window.getByRole('status').filter({hasText:'You recorded your first transaction.'})).toBeVisible();
@@ -123,6 +128,14 @@ test('packaged neutral workspace supports accounts, grouped transactions, edits,
   await application.close();application=await electron.launch({executablePath,args:[`--user-data-dir=${data}`]});window=await application.firstWindow();await window.getByLabel('PIN').fill('2468');await window.getByRole('button',{name:'Unlock'}).click();await expect(window.getByRole('combobox').first()).toHaveText('E2E Workspace');
   await window.getByRole('button',{name:'Settings',exact:true}).click();
   await expect(window.locator('html')).toHaveAttribute('data-theme','citrus');
+  const settings = window.getByRole('button',{name:'Settings',exact:true});
+  await expect(settings).toHaveAttribute('aria-current','page');
+  await settings.hover();
+  await expect(settings).toHaveCSS('color','rgb(142, 44, 16)');
+  await window.getByRole('button',{name:'Open quick guide'}).click();
+  await expect(window.getByRole('dialog',{name:'Your first transaction'})).toBeVisible();
+  await window.getByRole('dialog',{name:'Your first transaction'}).getByRole('button',{name:'Close'}).click();
+  await window.screenshot({path:'test-results/settings-polish.png'});
   const cloud = window.getByRole('region',{name:'Cloud backup'});
   await expect(cloud).toContainText('$9 USD per month');
   await expect(cloud).toContainText('$15 USD per user per month');

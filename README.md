@@ -6,6 +6,8 @@ A local-first desktop app for understanding personal and business income, expens
 
 After starting the app, create a PIN and choose **Explore sample data** to open an isolated sample workspace. Its numbers are fictional. Create a real workspace using **New workspace**, then switch between them using the workspace selector. Remove the sample from **Settings > Sample workspace**.
 
+In your own workspace, Overview guides you through creating an account and recording your first transaction. You can reopen the quick guide in **Settings → Workspace**.
+
 For your own workspace, onboarding asks what you use TrackBuddy for, your priorities, currency, locale, timezone, and fiscal-year start. Priorities reorder the sidebar; all sections remain available. You can change them in Settings.
 
 ## Current features
@@ -67,3 +69,5 @@ TrackBuddy shows a workspace recording streak based on the date a transaction wa
 The renderer uses React and TypeScript with a restricted preload bridge to the Electron main process and SQLite.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), the [feature tracker](docs/feature-tracker.md), and the [release tracker](docs/release-tracker.md). Licensed under [MIT](LICENSE).
+
+For online test accounts, paid feature status, and the steps to publish the signed beta and open-source the default branch, see the [desktop launch playbook](docs/desktop-launch-playbook.md).

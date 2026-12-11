@@ -100,7 +100,7 @@ export function CloudBackupPanel() {
           </div>
         </dl>
         {!status && !error && <p role="status">Checking cloud availability...</p>}
-        {status && !status.configured && <p className="muted">Cloud plans are upcoming. Local backup is available on this device.</p>}
+        {status && !status.configured && <p className="muted">Cloud plans are upcoming. Public sign-up is closed. You can use the desktop app and local backup without an online account.</p>}
         {status?.configured && (
           <div className="cloud-control">
             {status.connected ? (
