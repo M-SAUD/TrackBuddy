@@ -18,7 +18,7 @@ The server still handles metadata including account email, object sizes, timesta
 
 ## Authentication and stored data
 
-- **Desktop.** First use sets a device-local PIN. TrackBuddy stores a salted scrypt verifier and can use optional Windows Hello after enrollment. Cloud sign-in is separate.
+- **Desktop.** First use sets a device-local PIN. Tillgrove stores a salted scrypt verifier and can use optional Windows Hello after enrollment. Cloud sign-in is separate.
 - **Private cloud test.** The app opens a browser. The intended Cloudflare Access setup emails an approved tester a one-time code. The Worker verifies the Access identity and the D1 approval record, then issues a short-lived one-use code the app exchanges for a 12-hour session held in memory. The Worker checks entitlement separately from sign-in.
 - **Local files.** SQLite, attachments, and local backups have no app-level encryption. The cloud flow creates a temporary plaintext copy on the device while preparing or restoring an archive. Review interruption cleanup and temporary storage before accepting customer data.
 - **Uploaded backups.** The desktop encrypts archives using AES-256-GCM and wraps a random backup key separately with a password-derived key and a recovery-key-derived key. The password and recovery key stay on the device during the upload. The Worker receives ciphertext in R2 and stores account, session, vault, size, and timestamp metadata in D1. Cloudflare Access also has its own logs.

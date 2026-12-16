@@ -28,7 +28,7 @@ function inside(child: string, parent: string): boolean { const relative = path.
 export function createLocalBackup(userDataPath: string, destinationRoot: string): string {
   const root = fs.realpathSync(destinationRoot), dataRoot = fs.realpathSync(userDataPath);
   if (inside(root, dataRoot)) throw new Error('Choose a backup location outside the app data folder.');
-  const target = path.join(root, `TrackBuddy-backup-${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}`);
+  const target = path.join(root, `Tillgrove-backup-${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}`);
   fs.mkdirSync(target);
   try {
     const dbPath = path.join(target, databaseName), targetAttachments = path.join(target, 'attachments');
@@ -102,7 +102,7 @@ export function restoreLocalBackup(userDataPath: string, directory: string): voi
     fs.mkdirSync(rollback);
     fs.writeFileSync(marker, 'restore in progress', { flag: 'wx' });
     closeDatabase();
-    if (['-wal', '-shm'].some((suffix) => fs.existsSync(path.join(dataRoot, `${databaseName}${suffix}`)))) throw new Error('Close any other TrackBuddy processes before restoring.');
+    if (['-wal', '-shm'].some((suffix) => fs.existsSync(path.join(dataRoot, `${databaseName}${suffix}`)))) throw new Error('Close any other Tillgrove processes before restoring.');
     fs.renameSync(path.join(dataRoot, databaseName), path.join(rollback, databaseName));
     const attachments = path.join(dataRoot, 'attachments');
     if (fs.existsSync(attachments)) fs.renameSync(attachments, path.join(rollback, 'attachments'));

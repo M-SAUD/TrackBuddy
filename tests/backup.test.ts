@@ -90,7 +90,7 @@ describe('local backup', () => {
     const other = new DatabaseSync(path.join(data, 'elite-ledger.sqlite'));
     try {
       other.prepare('SELECT name FROM workspaces').get();
-      expect(() => restoreLocalBackup(data, folder)).toThrow('other TrackBuddy processes');
+      expect(() => restoreLocalBackup(data, folder)).toThrow('other Tillgrove processes');
       expect((getSqlite().prepare('SELECT name FROM workspaces').get() as {name:string}).name).toBe('Do not replace');
       expect(fs.readFileSync(path.join(data, 'attachments', 'receipt-id.txt'), 'utf8')).toBe('receipt');
     } finally { other.close(); }

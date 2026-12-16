@@ -7,12 +7,12 @@ import { FuseV1Options, FuseVersion } from '@electron/fuses';
 const config: ForgeConfig = {
   packagerConfig: {
     asar: true,
-    executableName: 'arham-ledger',
+    executableName: 'Tillgrove',
     icon: 'src/assets/icon',
     extraResource: ['LICENSE'],
   },
   rebuildConfig: {},
-  makers: [new MakerSquirrel({ name: 'elite_auto_care_ledger' })],
+  makers: [new MakerSquirrel({ name: 'elite_auto_care_ledger', setupExe: 'Tillgrove-Beta-Setup.exe', setupIcon: 'src/assets/icon.ico' })],
   plugins: [
     new VitePlugin({
       build: [

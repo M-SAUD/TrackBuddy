@@ -11,7 +11,7 @@ test('restores a local backup through the packaged app and reopens the ledger', 
   const backups = path.join(root, 'backups');
   fs.mkdirSync(backups);
   const options = {
-    executablePath: path.resolve('out/Arham Ledger-win32-x64/arham-ledger.exe'),
+    executablePath: path.resolve('out/Tillgrove-win32-x64/Tillgrove.exe'),
     args: [`--user-data-dir=${data}`],
   };
   let application = await electron.launch(options);
@@ -31,9 +31,12 @@ test('restores a local backup through the packaged app and reopens the ledger', 
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Create backup', exact: true }).click();
     await expect(page.getByText('Backup saved to', { exact: false })).toBeVisible();
+    await expect(page.getByRole('button',{name:'Glasses',exact:true})).toBeVisible();
+    await page.getByRole('button',{name:'Glasses',exact:true}).click();
+    await expect(page.getByRole('button',{name:'Glasses',exact:true})).toHaveAttribute('aria-pressed','true');
     const [backupName] = fs.readdirSync(backups);
     assert(backupName, 'Expected a backup directory');
-    expect(backupName).toMatch(/^TrackBuddy-backup-/);
+    expect(backupName).toMatch(/^Tillgrove-backup-/);
 
     await page.getByRole('button', { name: 'Accounts', exact: true }).click();
     await page.getByRole('button', { name: 'Add account', exact: true }).click();
@@ -69,14 +72,23 @@ test('restores a local backup through the packaged app and reopens the ledger', 
 });
 
 test('packaged neutral workspace supports accounts, grouped transactions, edits, and relaunch',async()=>{
- const data=fs.mkdtempSync(path.join(os.tmpdir(),'elite-ledger-e2e-v2-')),executablePath=path.resolve('out/Arham Ledger-win32-x64/arham-ledger.exe');
+ const data=fs.mkdtempSync(path.join(os.tmpdir(),'elite-ledger-e2e-v2-')),executablePath=path.resolve('out/Tillgrove-win32-x64/Tillgrove.exe');
  let application=await electron.launch({executablePath,args:[`--user-data-dir=${data}`]});
  try{
   let window=await application.firstWindow();
-  await expect(window).toHaveTitle('TrackBuddy');
+  await expect(window).toHaveTitle('Tillgrove');
+  await expect(window.getByRole('heading',{name:'Create your PIN'})).toBeVisible();
+  await expect(window.locator('.pin-note')).toContainText('unencrypted');
+  await expect(window.locator('.auth-card .eyebrow')).toHaveCount(0);
+  await window.getByLabel(/^PIN/).fill('2468');
+  await window.getByLabel('Confirm PIN').fill('2468');
+  await window.locator('.auth-card').screenshot({path:'test-results/pin-setup.png'});
+  await window.getByLabel('Confirm PIN').fill('2469');
+  await window.getByRole('button',{name:'Create PIN'}).click();
+  await expect(window.getByRole('alert')).toContainText('same PIN');
   await expect(window.getByRole('button',{name:'Minimize'})).toBeVisible();
   await window.getByLabel(/^PIN/).fill('2468');await window.getByLabel('Confirm PIN').fill('2468');await window.getByRole('button',{name:'Create PIN'}).click();
-  await expect(window.getByRole('heading',{name:'Make TrackBuddy yours'})).toBeVisible();
+  await expect(window.getByRole('heading',{name:'Make Tillgrove yours'})).toBeVisible();
   await expect(window.locator('.setup-heading svg.buddy')).toBeVisible();
   await window.screenshot({path:'test-results/onboarding.png'});
   await window.getByText('Business finances',{exact:true}).click();
@@ -93,10 +105,10 @@ test('packaged neutral workspace supports accounts, grouped transactions, edits,
   await expect(window.getByRole('combobox').first()).toHaveText('E2E Workspace');
   const nav = window.getByRole('navigation',{name:'Workspace tools'});
   await expect(nav.getByRole('button',{name:'Budgets',exact:true})).toBeVisible();
-  await expect(nav.getByRole('button',{name:'Audit history',exact:true})).toHaveCount(0);
+  await expect(nav.getByRole('button',{name:'Audit history',exact:true})).toBeVisible();
   await window.getByText('More',{exact:true}).focus();
   await window.keyboard.press('Enter');
-  await expect(nav.getByRole('button',{name:'Audit history',exact:true})).toBeVisible();
+  await expect(nav.getByRole('button',{name:'Audit history',exact:true})).toHaveCount(0);
   await window.keyboard.press('Enter');
   await expect(window.getByRole('heading',{name:'Income and spending'})).toHaveCount(0);
   await expect(window.locator('.getting-started svg.buddy')).toHaveAttribute('aria-hidden','true');
@@ -111,6 +123,8 @@ test('packaged neutral workspace supports accounts, grouped transactions, edits,
   await window.getByRole('button',{name:'Transactions',exact:true}).click();await window.getByRole('button',{name:'New transaction'}).click();
   await window.getByRole('textbox',{name:'Amount',exact:true}).fill('25');await window.getByLabel('From account').selectOption({index:1});await window.getByLabel('Category').click();await window.getByRole('button',{name:'Groceries / Food',exact:true}).click();await window.getByRole('button',{name:'Post transaction'}).click();
   await expect(window.getByRole('status').filter({hasText:'You recorded your first transaction.'})).toBeVisible();
+  await expect(window.locator('.celebration-confetti i')).toHaveCount(6);
+  await expect(window.locator('.celebration-confetti')).not.toContainText('?');
   await window.getByRole('button',{name:'Overview',exact:true}).click();
   await expect(window.getByRole('region',{name:'Recording streak'})).toContainText('1 day');
   await expect(window.getByRole('checkbox',{name:'Remind me in the app'})).not.toBeChecked();
@@ -125,7 +139,11 @@ test('packaged neutral workspace supports accounts, grouped transactions, edits,
   await window.getByRole('button',{name:'Settings',exact:true}).click();
   await window.getByRole('button',{name:'citrus',exact:true}).click();
   await expect.poll(()=>window.evaluate(async()=> {const r=await globalThis.window.ledgerApi.preferences.theme();return r.ok && r.data})).toBe('citrus');
-  await application.close();application=await electron.launch({executablePath,args:[`--user-data-dir=${data}`]});window=await application.firstWindow();await window.getByLabel('PIN').fill('2468');await window.getByRole('button',{name:'Unlock'}).click();await expect(window.getByRole('combobox').first()).toHaveText('E2E Workspace');
+  await application.close();application=await electron.launch({executablePath,args:[`--user-data-dir=${data}`]});window=await application.firstWindow();
+  await expect(window.getByRole('heading',{name:'Unlock Tillgrove'})).toBeVisible();
+  await expect(window.locator('.auth-card .divider')).toHaveCount(0);
+  await window.locator('.auth-card').screenshot({path:'test-results/pin-unlock.png'});
+  await window.getByLabel('PIN').fill('2468');await window.getByRole('button',{name:'Unlock'}).click();await expect(window.getByRole('combobox').first()).toHaveText('E2E Workspace');
   await window.getByRole('button',{name:'Settings',exact:true}).click();
   await expect(window.locator('html')).toHaveAttribute('data-theme','citrus');
   const settings = window.getByRole('button',{name:'Settings',exact:true});
@@ -160,14 +178,14 @@ test('packaged neutral workspace supports accounts, grouped transactions, edits,
 });
 
 test('sample workspace is separate and can be removed',async()=>{
- const data=fs.mkdtempSync(path.join(os.tmpdir(),'trackbuddy-demo-e2e-')),executablePath=path.resolve('out/Arham Ledger-win32-x64/arham-ledger.exe');
+ const data=fs.mkdtempSync(path.join(os.tmpdir(),'trackbuddy-demo-e2e-')),executablePath=path.resolve('out/Tillgrove-win32-x64/Tillgrove.exe');
  const application=await electron.launch({executablePath,args:[`--user-data-dir=${data}`]});
- try {const window=await application.firstWindow();await window.getByLabel(/^PIN/).fill('2468');await window.getByLabel('Confirm PIN').fill('2468');await window.getByRole('button',{name:'Create PIN'}).click();await window.getByRole('button',{name:'Explore sample data'}).click();await expect(window.getByText('Sample income',{exact:true})).toBeVisible();await window.getByRole('button',{name:'Settings',exact:true}).click();window.on('dialog',(dialog)=>dialog.accept());await window.getByRole('button',{name:'Remove sample workspace'}).click();await expect(window.getByRole('heading',{name:'Make TrackBuddy yours'})).toBeVisible();} finally {await application.close();fs.rmSync(data,{recursive:true,force:true})}
+ try {const window=await application.firstWindow();await window.getByLabel(/^PIN/).fill('2468');await window.getByLabel('Confirm PIN').fill('2468');await window.getByRole('button',{name:'Create PIN'}).click();await window.getByRole('button',{name:'Explore sample data'}).click();await expect(window.getByText('Sample income',{exact:true})).toBeVisible();await window.getByRole('button',{name:'Settings',exact:true}).click();window.on('dialog',(dialog)=>dialog.accept());await window.getByRole('button',{name:'Remove sample workspace'}).click();await expect(window.getByRole('heading',{name:'Make Tillgrove yours'})).toBeVisible();} finally {await application.close();fs.rmSync(data,{recursive:true,force:true})}
 });
 
 
 test('keeps transaction summaries and category charts separate by currency', async()=>{
- const data=fs.mkdtempSync(path.join(os.tmpdir(),'trackbuddy-currency-e2e-')),executablePath=path.resolve('out/Arham Ledger-win32-x64/arham-ledger.exe');
+ const data=fs.mkdtempSync(path.join(os.tmpdir(),'trackbuddy-currency-e2e-')),executablePath=path.resolve('out/Tillgrove-win32-x64/Tillgrove.exe');
  const application=await electron.launch({executablePath,args:[`--user-data-dir=${data}`]});
  try {
   const window=await application.firstWindow();
@@ -181,6 +199,14 @@ test('keeps transaction summaries and category charts separate by currency', asy
    unwrap(await globalThis.window.ledgerApi.transactions.create({workspaceId:workspace.id,date:new Date().toISOString().slice(0,10),type:'expense',amount:'7',fromAccountId:account.id,categoryId:category.id}));
   });
   await window.getByRole('button',{name:'Refresh',exact:true}).click();
+  await expect(window.locator('html')).toHaveAttribute('data-theme','charcoal');
+  const customize=window.getByRole('button',{name:'Customize dashboard'});
+  await customize.click();
+  await window.getByRole('button',{name:'Move Cash flow down'}).click();
+  await window.getByRole('checkbox',{name:'Upcoming bills'}).uncheck();
+  await window.getByRole('button',{name:'Save layout'}).click();
+  await expect(window.locator('[data-widget]').first()).toHaveAttribute('data-widget','invoices');
+  await expect(window.locator('[data-widget="bills"]')).toHaveCount(0);
   const sampleOption = await window.getByLabel('Active workspace').inputValue();
   const otherId = await window.evaluate(async () => {
     const result = await globalThis.window.ledgerApi.workspaces.create({name:'German workspace',locale:'de-DE',currency:'EUR',timezone:'Europe/Berlin',fiscalYearStartMonth:1});
@@ -194,6 +220,12 @@ test('keeps transaction summaries and category charts separate by currency', asy
   await expect(window.locator('.metric').filter({hasText:'Included balance'})).toContainText('1.234,50');
   await window.getByLabel('Active workspace').selectOption(sampleOption);
   await expect(window.locator('.metric').filter({hasText:'Included balance'})).toContainText('3,515.00');
+  await expect(window.locator('[data-widget]').first()).toHaveAttribute('data-widget','invoices');
+  await customize.click();
+  await window.getByRole('button',{name:'Reset to defaults'}).click();
+  await window.getByRole('button',{name:'Save layout'}).click();
+  await expect(window.locator('[data-widget]').first()).toHaveAttribute('data-widget','flow');
+  await expect(window.locator('[data-widget="bills"]')).toBeVisible();
   const spending=window.locator('.pie-card').filter({has:window.getByRole('heading',{name:'Spending by category'})});
   await expect(spending.getByRole('heading',{name:'USD',exact:true})).toBeVisible();await expect(spending.getByRole('heading',{name:'LKR',exact:true})).toBeVisible();
   const expenseMetric=window.locator('.metric').filter({hasText:'Expenses'});
@@ -207,7 +239,7 @@ test('keeps transaction summaries and category charts separate by currency', asy
   expect(await window.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await window.emulateMedia({reducedMotion:'reduce'});
   expect(await window.locator('.button').first().evaluate(el=>getComputedStyle(el).transitionDuration)).toBe('0s');
-  for(const theme of ['vercel','midnight','dark','peach','pink','citrus']) {
+  for(const theme of ['charcoal','vercel','midnight','dark','peach','pink','citrus']) {
    const contrast=await window.evaluate((themeName)=>{document.documentElement.dataset.theme=themeName;const ratio=(fg:string,bg:string)=>{const lum=(rgb:string)=>{const c=rgb.match(/\d+(?:\.\d+)?/g)!.slice(0,3).map(Number).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4});return .2126*c[0]!+.7152*c[1]!+.0722*c[2]!};const a=lum(fg),b=lum(bg);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)};const card=document.querySelector('.metric')!,label=card.querySelector('span')!,button=document.querySelector('.dashboard-periods .button.primary')!;return [ratio(getComputedStyle(label).color,getComputedStyle(card).backgroundColor),ratio(getComputedStyle(button).color,getComputedStyle(button).backgroundColor)]},theme);
    expect(contrast[0]).toBeGreaterThanOrEqual(4.5);expect(contrast[1]).toBeGreaterThanOrEqual(4.5);
   }

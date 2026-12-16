@@ -21,7 +21,7 @@ $temporaryExe = [System.IO.Path]::GetTempFileName()
 try {
     $repositoryLicense = (Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'LICENSE')) -replace '\r\n', "`n"
     $packageLicense = $archive.GetEntry('lib/net45/resources/LICENSE')
-    $packageExe = $archive.GetEntry('lib/net45/arham-ledger.exe')
+    $packageExe = $archive.GetEntry('lib/net45/Tillgrove.exe')
     if (!$packageLicense -or !$packageExe -or !$archive.GetEntry('lib/net45/resources/app.asar')) {
         throw 'The package is missing its license, desktop executable, or app archive.'
     }

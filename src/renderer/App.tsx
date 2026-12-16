@@ -1,3 +1,7 @@
+import { DashboardLayout } from './components/DashboardLayout';
+import { award, PipPanel, usePip } from './components/Progress';
+import { Line, LineChart } from 'recharts';
+import { PanelLeft } from 'lucide-react';
 import { StreakProgress } from './components/StreakProgress';
 import { formatMoney, useWorkspaceLocale } from "./components/ui";
 import { Buddy } from "./components/Buddy";
@@ -33,7 +37,6 @@ import {
   RefreshCw,
   Search,
   Settings,
-  ShieldCheck,
   Tags,
   UsersRound,
   WalletCards,
@@ -44,7 +47,7 @@ import {
   SlidersHorizontal,
   icons,
 } from "lucide-react";
-import trackBuddyMark from "../assets/trackbuddy-mark.svg?url";
+import tillgroveMark from "../assets/tillgrove-mark.svg?url";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as Dialog from "@radix-ui/react-dialog";
 import Decimal from "decimal.js";
@@ -65,6 +68,7 @@ import type {
   AccountDetail,
   AccountType,
   AppTheme,
+  DashboardData,
   Category,
   CategoryKind,
   FinancialAccount,
@@ -206,7 +210,7 @@ function TitleBar() {
   return (
     <div className="titlebar">
       <div className="titlebar-drag">
-        <img className="titlebar-mark" src={trackBuddyMark} alt="" width={18} height={18} /> TrackBuddy
+        <img className="titlebar-mark" src={tillgroveMark} alt="" width={18} height={18} /> Tillgrove
       </div>
       <div className="window-controls">
         <button
@@ -237,10 +241,8 @@ function Splash({ text }: { text: string }) {
     <>
       <TitleBar />
       <main className="auth-page">
-        <div className="brand-orb">
-          <BookOpen />
-        </div>
-        <h1>TrackBuddy</h1>
+        <img src={tillgroveMark} width={72} height={72} alt="" className="splash-mark" />
+        <h1>Tillgrove</h1>
         <p>{text}</p>
       </main>
     </>
@@ -253,7 +255,7 @@ function PinSetup({ onDone }: { onDone(): Promise<void> }) {
     event.preventDefault();
     const form = new FormData(event.currentTarget),
       pin = value(form, "pin");
-    if (pin !== value(form, "confirm")) return setError("PINs do not match");
+    if (pin !== value(form, "confirm")) return setError("The PINs don’t match. Enter the same PIN in both fields.");
     setBusy(true);
     const result = await window.ledgerApi.auth.setupPin(pin);
     setBusy(false);
@@ -265,21 +267,19 @@ function PinSetup({ onDone }: { onDone(): Promise<void> }) {
       <TitleBar />
       <main className="auth-page">
         <Card className="auth-card">
-          <div className="brand-orb">
-            <ShieldCheck />
-          </div>
-          <p className="eyebrow">LOCAL-FIRST SECURITY</p>
-          <h1>Create your ledger PIN</h1>
-          <p>
-            Your PIN locks the app. It does not encrypt the files stored on this device.
-          </p>
-          <form onSubmit={submit} className="form-stack">
+          <header className="pin-heading">
+            <h1><Lock aria-hidden="true" />Create your PIN</h1>
+            <p>Use this PIN to unlock Tillgrove on this device.</p>
+          </header>
+          <form onSubmit={submit} className="form-stack" onInput={() => setError("")}>
             <Field label="PIN (4–12 digits)">
               <Input
                 name="pin"
                 type="password"
                 inputMode="numeric"
-                pattern="\d{4,12}"
+                autoComplete="new-password"
+                pattern="[0-9]{4,12}"
+                title="Use 4 to 12 digits"
                 required
                 autoFocus
               />
@@ -287,14 +287,21 @@ function PinSetup({ onDone }: { onDone(): Promise<void> }) {
             <Field label="Confirm PIN">
               <Input
                 name="confirm"
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? "pin-error" : undefined}
                 type="password"
                 inputMode="numeric"
+                autoComplete="new-password"
                 required
               />
             </Field>
-            {error && <div className="form-error">{error}</div>}
-            <Button disabled={busy}>{busy ? "Securing…" : "Create PIN"}</Button>
+            {error && <div id="pin-error" role="alert" className="form-error">{error}</div>}
+            <Button disabled={busy}>{busy ? "Creating PIN…" : "Create PIN"}</Button>
           </form>
+          <div className="pin-note">
+            <Info aria-hidden="true" size={17} />
+            <p>The PIN locks the app. Your ledger and attachments stay unencrypted on this device.</p>
+          </div>
         </Card>
       </main>
     </>
@@ -341,23 +348,21 @@ function Unlock({
       <TitleBar />
       <main className="auth-page">
         <Card className="auth-card">
-          <div className="brand-orb">
-            <Lock />
-          </div>
-          <p className="eyebrow">WELCOME BACK</p>
-          <h1>Unlock your ledger</h1>
-          <p>Financial data stays on this device.</p>
+          <header className="pin-heading">
+            <h1><Lock aria-hidden="true" />Unlock Tillgrove</h1>
+            <p>{helloEnrolled ? "Use Windows Hello or enter your PIN." : "Enter your PIN to open the app."}</p>
+          </header>
           {helloEnrolled && (
             <Button className="hello-button" onClick={() => void hello()}>
               <Fingerprint /> Use Windows Hello
             </Button>
           )}
-          <div className="divider">or enter PIN</div>
-          <form onSubmit={pin} className="form-stack">
+          {helloEnrolled && <div className="divider">or</div>}
+          <form onSubmit={pin} className="form-stack" onInput={() => setError("")}>
             <Field label="PIN">
-              <Input name="pin" type="password" required autoFocus />
+              <Input name="pin" type="password" inputMode="numeric" autoComplete="current-password" required autoFocus />
             </Field>
-            {error && <div className="form-error">{error}</div>}
+            {error && <div role="alert" className="form-error">{error}</div>}
             <Button disabled={busy}>{busy ? "Checking…" : "Unlock"}</Button>
           </form>
         </Card>
@@ -378,8 +383,9 @@ function LedgerApplication({ onLocked }: { onLocked(): Promise<void> }) {
       clearError,
     } = useLedgerStore(),
     [page, setPage] = useState<Page>("dashboard"),
+    [collapsed,setCollapsed] = useState(false),
     [menuOpen, setMenuOpen] = useState(false),
-    [moreOpen, setMoreOpen] = useState(false),
+    [moreOpen, setMoreOpen] = useState(true),
     [accountOpen, setAccountOpen] = useState(false),
     [workspaceOpen, setWorkspaceOpen] = useState(false),
     [quickType, setQuickType] = useState<"income" | "expense" | "transfer">(),
@@ -400,6 +406,13 @@ function LedgerApplication({ onLocked }: { onLocked(): Promise<void> }) {
     });
     return () => { active = false; };
   }, [loadWorkspaces]);
+  const pip = usePip(workspaces.find(w=>w.id===workspaceId)?.id ?? workspaces[0]?.id ?? '');
+  useEffect(()=>{ setCelebration(''); },[workspaceId,pip.hidden]);
+  useEffect(()=>{
+    if (!celebration) return;
+    const timer = window.setTimeout(()=>setCelebration(''), 9000);
+    return ()=>window.clearTimeout(timer);
+  },[celebration]);
   if (!workspaces.length)
     return (
       <>
@@ -441,21 +454,25 @@ function LedgerApplication({ onLocked }: { onLocked(): Promise<void> }) {
   return (
     <div className="desktop">
       <TitleBar />
-      <div className="app-shell">
+      <div className={collapsed ? "app-shell folded" : "app-shell"}>
         <aside className={menuOpen ? "sidebar open" : "sidebar"}>
           <div className="sidebar-brand">
-            <img className="sidebar-mark" src={trackBuddyMark} alt="" width={34} height={34} />
+            <img className="sidebar-mark" src={tillgroveMark} alt="" width={34} height={34} />
             <div>
-              <strong>TrackBuddy</strong>
+              <strong>Tillgrove</strong>
               <span>{setup.purpose === "business" ? "Business finances" : "Personal finances"}</span>
             </div>
           </div>
           <nav aria-label="Workspace tools">
+            <span className="nav-section">Workspace</span>
             {primaryNav.map(renderNavItem)}
             {secondaryNav.length > 0 && (
               <details className="sidebar-more" open={moreOpen} onToggle={event => setMoreOpen(event.currentTarget.open)}>
                 <summary>More</summary>
-                <div>{secondaryNav.map(renderNavItem)}</div>
+                <div>{(['Finance','Insights'] as const).map(group=>{
+                  const links = secondaryNav.filter(([id])=>['reports','audit'].includes(id)===(group==='Insights'));
+                  return links.length ? <div key={group} className="nav-group"><span className="nav-section">{group}</span>{links.map(renderNavItem)}</div> : null;
+                })}</div>
               </details>
             )}
           </nav>
@@ -474,6 +491,7 @@ function LedgerApplication({ onLocked }: { onLocked(): Promise<void> }) {
             >
               <Menu />
             </Button>
+            <Button variant="ghost" className="fold-button" aria-label={collapsed?"Show sidebar":"Hide sidebar"} aria-expanded={!collapsed} onClick={()=>setCollapsed(!collapsed)}><PanelLeft/></Button>
             <div className="workspace-select">
               <div className="avatar">
                 <Landmark />
@@ -558,11 +576,11 @@ function LedgerApplication({ onLocked }: { onLocked(): Promise<void> }) {
           </div>
         </main>
       </div>
-      {celebration && <div className="celebration" role="status">
-        <Buddy expression="cheerful" />
+      {!pip.hidden && celebration && <div className="celebration" role="status">
+        <Buddy expression="cheerful" accessory={pip.equipped} />
         <span><strong>Nice work!</strong> {celebration}</span>
         <Button variant="ghost" aria-label="Dismiss celebration" onClick={() => setCelebration("")}><X /></Button>
-        <span className="celebration-confetti" aria-hidden="true">? ? ? ? ?</span>
+        <span className="celebration-confetti" aria-hidden="true"><i /><i /><i /><i /><i /><i /></span>
       </div>}
       <AccountModal
         open={accountOpen}
@@ -605,6 +623,7 @@ function WorkspaceModal({
                   fiscalYearStartMonth: Number(value(form, "fiscal")),
                 })),
               );
+              saveSetup(created.id,{purpose:value(form,"purpose")==="personal"?"personal":"business",goals:["transactions"]});
               await loadWorkspaces();
               setWorkspace(created.id);
             },
@@ -620,6 +639,7 @@ function WorkspaceModal({
             placeholder="Personal, household, or business"
           />
         </Field>
+        <Field label="Workspace purpose"><Select name="purpose" defaultValue="business"><option value="business">Business</option><option value="personal">Personal</option></Select></Field>
         <Field label="Default currency">
           <CurrencySelect name="currency" />
         </Field>
@@ -656,7 +676,7 @@ function PageContent({
   onCategoriesOpen(): void;
   onDetail(id: string): void;
 }) {
-  if (page === "dashboard") return <Dashboard workspace={workspace} onAccountOpen={onAccountOpen} onTransactionOpen={onTransactionOpen} onCategoriesOpen={onCategoriesOpen} />;
+  if (page === "dashboard") return <Dashboard key={workspace.id} workspace={workspace} onAccountOpen={onAccountOpen} onTransactionOpen={onTransactionOpen} onCategoriesOpen={onCategoriesOpen} />;
   if (page === "transactions") return <Transactions workspace={workspace} />;
   if (page === "accounts")
     return (
@@ -693,16 +713,16 @@ function validateWorkspace(input: Parameters<typeof workspaceInputSchema.parse>[
   return result.data;
 }
 function Onboarding({ onCreated }: { onCreated(): Promise<void> }) {
-  const [step, setStep] = useState(0), [purpose, setPurpose] = useState<SetupPreferences["purpose"]>("personal"), [goals, setGoals] = useState<string[]>(["transactions"]), [error, setError] = useState(""), [busy, setBusy] = useState(false);
+  const [step, setStep] = useState(0), [purpose, setPurpose] = useState<SetupPreferences["purpose"]>("business"), [goals, setGoals] = useState<string[]>(["transactions"]), [error, setError] = useState(""), [busy, setBusy] = useState(false);
   const [name, setName] = useState(""), [currency, setCurrency] = useState("LKR"), [locale, setLocale] = useState(navigator.language || "en-US"), [timezone, setTimezone] = useState(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"), [fiscal, setFiscal] = useState(1);
   const finish = async (demo = false) => { setBusy(true); setError(""); try {
     const workspace = demo ? unwrap(await window.ledgerApi.workspaces.createDemo()) : unwrap(await window.ledgerApi.workspaces.create(validateWorkspace({ name: name.trim(), locale, currency, timezone, fiscalYearStartMonth: fiscal })));
     saveSetup(workspace.id, { purpose, goals }); await onCreated(); useLedgerStore.getState().setWorkspace(workspace.id);
   } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not create workspace"); } finally { setBusy(false); } };
   return <main className="auth-page onboarding"><Dialog.Root open><Dialog.Portal><Dialog.Overlay className="modal-overlay"/><Dialog.Content className="modal setup-modal" onEscapeKeyDown={(event)=>event.preventDefault()} onInteractOutside={(event)=>event.preventDefault()}>
-    <div className="setup-heading"><Buddy expression={step === 0 ? "welcome" : step === 1 ? "curious" : "cheerful"} /><div><Dialog.Title>{step === 0 ? "Make TrackBuddy yours" : step === 1 ? "What would you like to do?" : "Create your first workspace"}</Dialog.Title><Dialog.Description>{step === 0 ? "A private place to understand your money, saved on this device." : step === 1 ? "Choose your priorities. You can change these later." : "Keep a set of accounts and transactions together."}</Dialog.Description></div></div>
+    <div className="setup-heading"><Buddy expression={step === 0 ? "welcome" : step === 1 ? "curious" : "cheerful"} /><div><Dialog.Title>{step === 0 ? "Make Tillgrove yours" : step === 1 ? "What would you like to do?" : "Create your first workspace"}</Dialog.Title><Dialog.Description>{step === 0 ? "Meet Pip, your wallet guide. Your finances stay on this device." : step === 1 ? "Choose your priorities. You can change these later." : "Keep a set of accounts and transactions together."}</Dialog.Description></div></div>
     <p className="setup-progress">Step {step + 1} of 3</p>
-    {step === 0 && <fieldset className="setup-options"><legend>How will you use TrackBuddy?</legend>{([['personal','Personal finances'],['business','Business finances']] as const).map(([id,label])=><label className="setup-choice" key={id}><input type="radio" name="workspace-purpose" checked={purpose===id} onChange={()=>setPurpose(id)}/><span><strong>{label}</strong><small>{id==='personal'?'Keep everyday spending and income in view.':'Follow income, expenses, invoices, and bills.'}</small></span></label>)}</fieldset>}
+    {step === 0 && <fieldset className="setup-options"><legend>How will you use Tillgrove?</legend>{([['personal','Personal finances'],['business','Business finances']] as const).map(([id,label])=><label className="setup-choice" key={id}><input type="radio" name="workspace-purpose" checked={purpose===id} onChange={()=>setPurpose(id)}/><span><strong>{label}</strong><small>{id==='personal'?'Keep everyday spending and income in view.':'Follow income, expenses, invoices, and bills.'}</small></span></label>)}</fieldset>}
     {step === 1 && <fieldset className="setup-options"><legend>Main uses</legend>{goalChoices.map(([id,label])=><label className="setup-choice" key={id}><input type="checkbox" checked={goals.includes(id)} onChange={(event)=>setGoals(event.target.checked?[...goals,id]:goals.filter((item)=>item!==id))}/><span>{label}</span></label>)}</fieldset>}
     {step === 2 && <div className="form-grid"><Field label="Workspace name"><Input value={name} onChange={(event)=>setName(event.target.value)} placeholder={purpose==='personal'?'My finances':'My business'} autoFocus/></Field><Field label="Currency"><Select value={currency} onChange={(event)=>setCurrency(event.target.value)}>{['LKR','USD','EUR','GBP','INR','AUD','CAD','JPY'].map((item)=><option key={item}>{item}</option>)}</Select></Field><Field label="Locale"><Input value={locale} onChange={(event)=>setLocale(event.target.value)}/></Field><Field label="Timezone"><Input value={timezone} onChange={(event)=>setTimezone(event.target.value)}/></Field><Field label="Fiscal year starts"><Select value={fiscal} onChange={(event)=>setFiscal(Number(event.target.value))}>{Array.from({length:12},(_,i)=><option key={i+1} value={i+1}>{new Intl.DateTimeFormat('en',{month:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2024,i,1)))}</option>)}</Select></Field></div>}
     {error && <div className="form-error" role="alert">{error}</div>}
@@ -736,8 +756,8 @@ function PageHeader({
   );
 }
 function Dashboard({ workspace, onAccountOpen, onTransactionOpen, onCategoriesOpen }: { workspace: Workspace; onAccountOpen(): void; onTransactionOpen(type: "income" | "expense"): void; onCategoriesOpen(): void }) {
-  const { dashboard: storedDashboard, refresh, loading, transactions, accounts, categories: workspaceCategories } = useLedgerStore(),
-    [dashboard, setDashboard] = useState(storedDashboard),
+  const { refresh, loading, transactions, accounts, categories: workspaceCategories } = useLedgerStore(),
+    [dashboard, setDashboard] = useState<DashboardData>(),
     [period, setPeriod] = useState("this-month"),
     [range, setRange] = useState(() => dashboardPeriod("this-month")),
     [customFrom, setCustomFrom] = useState(range.from),
@@ -784,11 +804,39 @@ function Dashboard({ workspace, onAccountOpen, onTransactionOpen, onCategoriesOp
     const topRows = rows.slice(0, 5), otherAmount = rows.slice(5).reduce((sum, row) => sum + row.amount, 0);
     return otherAmount ? [...topRows, { id: "other", name: "Other", amount: otherAmount, currency: section.currency }] : topRows;
   };
-  return (
-    <>
-      <StreakProgress workspace={workspace} revision={transactions} />
+  const pip = usePip(workspace.id);
+  useEffect(()=>{
+    if (hasAccount && !pip.unlocked.includes("Visor")) award(workspace.id,"setup");
+  },[hasAccount,workspace.id,pip.unlocked]);
+  const pie = (kind:"income"|"expenses")=>{
+          const sections = dashboard?.[kind] ?? [], title = kind === "income" ? "Income by category" : "Spending by category";
+          const colors = ["var(--category-first, #175cd3)", "#83bf9c", "#d99d77", "#80afe7", "#de8796", "#a4a5ad"];
+          return <Card key={kind} className="pie-card"><div className="card-title"><h2>{title}</h2></div>
+            {sections.length ? sections.map((section) => {
+              const pieData = pieDataFor(section), total = pieData.reduce((sum, row) => sum + row.amount, 0);
+              return <div className="currency-chart" key={section.currency}>
+                <h3>{section.currency}</h3>
+                <p className="sr-only">{title} in {section.currency}. {pieData.length} categories, totaling {total}.</p>
+                <div className="pie-chart" aria-hidden="true"><ResponsiveContainer><PieChart>
+                  <Pie isAnimationActive={false} data={pieData} dataKey="amount" nameKey="name" innerRadius="58%" outerRadius="80%" paddingAngle={2}>
+                    {pieData.map((row, index) => <Cell key={row.id} fill={colors[index]} />)}
+                  </Pie>
+                  <Tooltip formatter={(amount, name) => [formatMoney(Number(amount), section.currency, workspace.locale), name]} />
+                </PieChart></ResponsiveContainer></div>
+                <div className="pie-breakdown">{pieData.map((row, index) => <div key={row.id}>
+                  <i aria-hidden="true" style={{ backgroundColor: colors[index] }} />
+                  <span>{row.name} <small>{Math.round((row.amount / (total || 1)) * 100)}%</small></span>
+                  <Money value={String(row.amount)} currency={section.currency} />
+                </div>)}</div>
+              </div>;
+            }) : <Empty title="No category activity" text={`Post ${kind === "income" ? "income" : "expense"} entries to see this breakdown.`} />}
+          </Card>;
+  };
+  const count = (title:string,value:number,hint:string) => <Card className="metric"><span>{title}</span><strong>{value}</strong><small>{hint}</small></Card>;
+  const active = dashboard && !dashboardLoading && (hasEntry || hasAccount || dashboard.outstanding.length>0);
+  return <DashboardLayout business={readSetup(workspace.id).purpose==="business"} id={workspace.id} toolbar={<>
       {!loading && !hasEntry && <section className="getting-started" aria-labelledby="getting-started-title">
-        <Buddy expression={hasAccount ? "cheerful" : "welcome"} />
+        <Buddy accessory={pip.equipped} expression={hasAccount ? "cheerful" : "welcome"} />
         <div><h2 id="getting-started-title">{hasAccount ? "Record your first transaction" : "Start with an account"}</h2>
           <p>{hasAccount ? "Add income or an expense to see your activity and balance here." : "Add a bank or cash account so you can record income and expenses."}</p></div>
         {!hasAccount ? <Button onClick={onAccountOpen}>Add an account</Button> : firstCategory ? <Button onClick={() => onTransactionOpen(firstCategory.kind)}>Record a transaction</Button> : <Button onClick={onCategoriesOpen}>Create a category</Button>}
@@ -810,21 +858,16 @@ function Dashboard({ workspace, onAccountOpen, onTransactionOpen, onCategoriesOp
       </div>}
       {rangeError && <div className="form-error dashboard-range-error" role="alert">{rangeError}</div>}
       {dashboardLoading && <div className="dashboard-loading" role="status">Updating dashboard…</div>}
-      {dashboard && !dashboardLoading && (hasEntry || hasAccount) && <div className="metric-grid">
-        <Metric label="Included balance" sections={dashboard?.balances} />
-        <Metric label="Income" sections={dashboard.income} emptyCurrency={workspace.currency} />
-        <Metric label="Expenses" sections={dashboard.expenses} emptyCurrency={workspace.currency} />
-        <Card className="metric">
-          <span>Needs attention</span>
-          <strong>
-            {(dashboard?.pendingRecurring ?? 0) +
-              (dashboard?.overdueDocuments ?? 0)}
-          </strong>
-          <small>Recurring and overdue items</small>
-        </Card>
-      </div>}
-      {dashboard && !dashboardLoading && hasEntry && <div className="dashboard-grid">
-        <Card>
+    </>} widgets={{
+      flow: active && <Metric label="Cash flow" sections={dashboard.cashFlow} emptyCurrency={workspace.currency}/>,
+      invoices: active && count("Overdue invoices",dashboard.overdueInvoices,"Past due"),
+      bills: active && count("Upcoming bills",dashboard.upcomingBills,"Due today or later"),
+      balance: active && <Metric label="Included balance" sections={dashboard.balances}/>,
+      income: active && <Metric label="Income" sections={dashboard.income} emptyCurrency={workspace.currency}/>,
+      expenses: active && <Metric label="Expenses" sections={dashboard.expenses} emptyCurrency={workspace.currency}/>,
+      budgets: active && count("Budget alerts",dashboard.budgetAlerts.length,"At least 80% used"),
+      recurring: active && count("Recurring",dashboard.pendingRecurring,"Pending entries"),
+      trend: active && hasEntry && <Card>
           <div className="card-title">
             <div>
               <h2>Income and spending</h2>
@@ -834,17 +877,24 @@ function Dashboard({ workspace, onAccountOpen, onTransactionOpen, onCategoriesOp
             <div key={currency} className="currency-chart">
               <h3>{currency}</h3>
               <div className="chart" aria-hidden="true"><ResponsiveContainer>
-                <BarChart data={chart}>
+                {dashboard.trend.filter(p=>p.currency===currency).length > 1 ?
+                <LineChart data={dashboard.trend.filter(p=>p.currency===currency).map(p=>({...p,income:Number(p.income),expenses:Number(p.expenses)}))}>
+                  <CartesianGrid vertical={false} stroke="var(--line)"/><XAxis dataKey="month" minTickGap={18} tickFormatter={v=>String(v).length===10?String(v).slice(5):String(v)} tick={{fill:"var(--muted)"}}/><YAxis width={75} tick={{fill:"var(--muted)"}}/>
+                  <Tooltip formatter={value=>formatMoney(Number(value),currency,workspace.locale)}/>
+                  <Line dataKey="income" name="Income" type="monotone" stroke="var(--chart-blue)" strokeWidth={3} dot={false} isAnimationActive={false}/>
+                  <Line dataKey="expenses" name="Expenses" stroke="var(--muted)" strokeDasharray="5 4" strokeWidth={2} dot={false} isAnimationActive={false}/>
+                </LineChart> : <BarChart data={chart}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} />
                   <XAxis dataKey="name" />
                   <YAxis />
                   <Tooltip />
-                  <Bar dataKey="amount" fill="var(--chart-blue)" radius={[6, 6, 0, 0]} />
-                </BarChart>
+                  <Bar dataKey="amount" isAnimationActive={false} radius={[6,6,0,0]} maxBarSize={72}>{chart.map(row=><Cell key={row.name} fill={row.name==="Income"?"var(--chart-blue)":"#d39875"}/>)}</Bar>
+                </BarChart>}
               </ResponsiveContainer></div>
               <dl className="chart-values" aria-label={`Income and spending in ${currency}`}>
                 {chart.map((row) => <div key={row.name}><dt>{row.name}</dt><dd><Money value={row.exactAmount} currency={currency} /></dd></div>)}
               </dl>
+              <div className="sr-only">{dashboard.trend.filter(p=>p.currency===currency).map(p=><p key={p.month}>{p.month} · Income {p.income} · Expenses {p.expenses} {currency}</p>)}</div>
             </div>
           )) : (
             <Empty
@@ -852,8 +902,8 @@ function Dashboard({ workspace, onAccountOpen, onTransactionOpen, onCategoriesOp
               text="Add a transaction to populate this chart."
             />
           )}
-        </Card>
-        <Card>
+        </Card>,
+      recent: active && hasEntry &&         <Card>
           <div className="card-title">
             <div>
               <h2>Recent entries</h2>
@@ -879,36 +929,17 @@ function Dashboard({ workspace, onAccountOpen, onTransactionOpen, onCategoriesOp
               text="Record income, an expense, or a transfer."
             />
           )}
-        </Card>
-      </div>}
-      {dashboard && !dashboardLoading && hasEntry && <div className="dashboard-grid category-charts">
-        {(["income", "expenses"] as const).map((kind) => {
-          const sections = dashboard?.[kind] ?? [], title = kind === "income" ? "Income by category" : "Spending by category";
-          const colors = ["var(--category-first, #175cd3)", "#5276a5", "#596a82", "#6d91bc", "#43526a", "#8297b2"];
-          return <Card key={kind} className="pie-card"><div className="card-title"><h2>{title}</h2></div>
-            {sections.length ? sections.map((section) => {
-              const pieData = pieDataFor(section), total = pieData.reduce((sum, row) => sum + row.amount, 0);
-              return <div className="currency-chart" key={section.currency}>
-                <h3>{section.currency}</h3>
-                <p className="sr-only">{title} in {section.currency}. {pieData.length} categories, totaling {total}.</p>
-                <div className="pie-chart" aria-hidden="true"><ResponsiveContainer><PieChart>
-                  <Pie data={pieData} dataKey="amount" nameKey="name" innerRadius="58%" outerRadius="80%" paddingAngle={2}>
-                    {pieData.map((row, index) => <Cell key={row.id} fill={colors[index]} />)}
-                  </Pie>
-                  <Tooltip formatter={(amount, name) => [formatMoney(Number(amount), section.currency, workspace.locale), name]} />
-                </PieChart></ResponsiveContainer></div>
-                <div className="pie-breakdown">{pieData.map((row, index) => <div key={row.id}>
-                  <i aria-hidden="true" style={{ backgroundColor: colors[index] }} />
-                  <span>{row.name} <small>{Math.round((row.amount / (total || 1)) * 100)}%</small></span>
-                  <Money value={String(row.amount)} currency={section.currency} />
-                </div>)}</div>
-              </div>;
-            }) : <Empty title="No category activity" text={`Post ${kind === "income" ? "income" : "expense"} entries to see this breakdown.`} />}
-          </Card>;
-        })}
-      </div>}
-    </>
-  );
+        </Card>,
+      expensesPie: active && hasEntry && pie("expenses"),
+      incomePie: active && hasEntry && pie("income"),
+      due: active && <Card><div className="card-title"><h2>Outstanding documents</h2></div>
+        {dashboard.outstanding.length ? <div className="compact-list">{dashboard.outstanding.map(doc=><div key={doc.id}>
+          <span><strong>{doc.contactName}</strong><small>{doc.kind} {doc.number} · {doc.status==="overdue"?"Overdue":"Due"} {doc.dueDate}</small></span>
+          <Money value={doc.total} currency={doc.currency}/>
+        </div>)}</div> : <Empty title="All caught up" text="No unpaid invoices or bills."/>}
+      </Card>,
+      progress: !pip.hidden && <><PipPanel id={workspace.id}/><StreakProgress workspace={workspace} revision={transactions}/></>
+    }}/>;
 }
 function Metric({
   label,
@@ -919,11 +950,12 @@ function Metric({
   emptyCurrency?: string;
   sections?: Array<{ currency: string; total: string }>;
 }) {
+  const locale = useWorkspaceLocale();
   return (
     <Card className="metric">
       <span>{label}</span>
-      {sections?.length ? <div className="metric-values">{sections.map((section) => <strong key={section.currency}><span className="metric-currency">{section.currency}</span> <Money value={section.total} currency={section.currency} /></strong>)}</div> : <strong>{emptyCurrency ? <Money value="0" currency={emptyCurrency} /> : "No accounts included"}</strong>}
-      <small>{sections && sections.length > 1 ? "Currencies shown separately" : "Current period"}</small>
+      {sections?.length ? <div className="metric-values">{sections.map((section) => <strong key={section.currency}>{!formatMoney(section.total,section.currency,locale).includes(section.currency) && <span className="metric-currency">{section.currency}</span>} <Money value={section.total} currency={section.currency} /></strong>)}</div> : <strong>{emptyCurrency ? <Money value="0" currency={emptyCurrency} /> : "No accounts included"}</strong>}
+      <small>{sections && sections.length > 1 ? "Currencies shown separately" : "Selected period"}</small>
     </Card>
   );
 }
@@ -1287,22 +1319,18 @@ function TransactionModal({
           );
         if (!entry) {
           window.dispatchEvent(new CustomEvent("trackbuddy-recorded", { detail: workspace.id }));
-          const demo = await window.ledgerApi.workspaces.isDemo(workspace.id);
-          if (demo.ok && !demo.data) {
-            const result = await window.ledgerApi.transactions.list(workspace.id);
-            if (result.ok) {
-              const count = result.data.filter(item => !item.deletedAt && ["income", "expense", "transfer"].includes(item.type)).length;
-              if (count === 1 || count === 100) {
-                const key = `trackbuddy:milestone:${workspace.id}:${count}`;
-                try {
-                  if (!localStorage.getItem(key)) {
-                    localStorage.setItem(key, "1");
-                    window.dispatchEvent(new CustomEvent("trackbuddy-celebration", { detail: count === 1 ? "You recorded your first transaction." : "You recorded 100 transactions." }));
-                  }
-                } catch { /* Posting succeeds even if browser storage is unavailable. */ }
+          try {
+            const result = await window.ledgerApi.transactions.milestoneCount(workspace.id);
+            if (result.ok && (result.data === 1 || result.data === 100)) {
+              const key = `trackbuddy:milestone:${workspace.id}:${result.data}`;
+              if (!localStorage.getItem(key)) {
+                localStorage.setItem(key, "1");
+                window.dispatchEvent(new CustomEvent("trackbuddy-celebration", {
+                  detail: result.data === 1 ? "You recorded your first transaction." : "You recorded 100 transactions.",
+                }));
               }
             }
-          }
+          } catch { /* Optional feedback must not change the outcome of a posted transaction. */ }
         }
       },
       () => { onOpenChange(false); void onSaved?.(); },
@@ -2725,7 +2753,10 @@ function Reports({ workspace }: { workspace: Workspace }) {
                   from,
                   to,
                   format,
-                )
+                ).then(result=>{
+                  if (!result.ok) setError(result.error.message);
+                  else if (result.data) award(workspace.id,"report");
+                }).catch(()=>setError("Could not export this report."))
               }
             >
               {format.toUpperCase()}
@@ -2818,7 +2849,7 @@ function SettingsPage({ workspace }: { workspace: Workspace }) {
     [sampleMessage, setSampleMessage] = useState(""),
     [available, setAvailable] = useState(false),
     [message, setMessage] = useState(""),
-    [theme, setTheme] = useState<AppTheme>("vercel"),
+    [theme, setTheme] = useState<AppTheme>("charcoal"),
     [setup, setSetup] = useState(() => readSetup(workspace.id)),
     [isDemo, setIsDemo] = useState(false),
     [backupBusy, setBackupBusy] = useState(false),
@@ -2907,7 +2938,7 @@ function SettingsPage({ workspace }: { workspace: Workspace }) {
           <p className="muted">Choose a theme for this device.</p>
           <div className="theme-grid">
             {(
-              ["vercel", "midnight", "dark", "peach", "pink", "citrus"] as AppTheme[]
+              ["charcoal", "vercel", "midnight", "dark", "peach", "pink", "citrus"] as AppTheme[]
             ).map((item) => (
               <button
                 key={item}
@@ -2927,6 +2958,7 @@ function SettingsPage({ workspace }: { workspace: Workspace }) {
             ))}
           </div>
         </Card>
+        <PipPanel key={workspace.id} id={workspace.id} settings />
         <Card>
           <h2>Windows Hello</h2>
           <p className="muted">
@@ -2958,9 +2990,9 @@ function SettingsPage({ workspace }: { workspace: Workspace }) {
         <Card>
           <h2>Local backup</h2>
           <p className="muted">Back up all workspaces and attachments to a folder you choose. The backup is not encrypted, so store it somewhere secure.</p>
-          <p className="muted">Restoring replaces current data and the PIN with those in the backup. TrackBuddy will ask for confirmation and restart.</p>
+          <p className="muted">Restoring replaces current data and the PIN with those in the backup. Tillgrove will ask for confirmation and restart.</p>
           <div className="backup-actions">
-            <Button disabled={backupBusy} onClick={() => { setBackupBusy(true); setBackupMessage(""); void window.ledgerApi.backup.create().then((result) => { if (!result.ok) setBackupMessage(result.error.message); else if (result.data) setBackupMessage(`Backup saved to ${result.data}`); }).catch(() => setBackupMessage("Could not create the backup. Try again.")).finally(() => setBackupBusy(false)); }}>Create backup</Button>
+            <Button disabled={backupBusy} onClick={() => { setBackupBusy(true); setBackupMessage(""); void window.ledgerApi.backup.create().then((result) => { if (!result.ok) setBackupMessage(result.error.message); else if (result.data) { award(workspace.id,"backup"); setBackupMessage(`Backup saved to ${result.data}`); } }).catch(() => setBackupMessage("Could not create the backup. Try again.")).finally(() => setBackupBusy(false)); }}>Create backup</Button>
             <Button variant="secondary" disabled={backupBusy} onClick={() => { setBackupBusy(true); setBackupMessage(""); void window.ledgerApi.backup.restore().then((result) => { if (!result.ok) setBackupMessage(result.error.message); }).catch(() => setBackupMessage("Could not restore the backup. Try again.")).finally(() => setBackupBusy(false)); }}>Restore backup</Button>
           </div>
           {backupMessage && <p role="status" className="backup-message">{backupMessage}</p>}

@@ -33,7 +33,7 @@ async function request(route: string, init: RequestInit = {}, authenticated = tr
   const base = endpoint();
   if (!base) throw new Error('Cloud backup is not configured on this build.');
   const token = currentSession()?.token;
-  if (authenticated && !token) throw new Error('Sign in to TrackBuddy Cloud.');
+  if (authenticated && !token) throw new Error('Sign in to Tillgrove Cloud.');
   const headers = new Headers(init.headers);
   if (authenticated) headers.set('Authorization', 'Bearer ' + token);
   const response = await fetch(base + route, { ...init, headers, redirect: 'error', signal: AbortSignal.timeout(90_000) });

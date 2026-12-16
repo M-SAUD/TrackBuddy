@@ -7,7 +7,7 @@ import { getSqlite } from '../db/client';
 import { pinSchema } from '../../shared/schemas';
 import type { AuthStatus } from '../../shared/types';
 
-const RP_NAME = 'Arham Ledger';
+const RP_NAME = 'Tillgrove';
 
 export class AuthService {
   private locked = true;

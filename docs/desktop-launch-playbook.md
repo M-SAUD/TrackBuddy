@@ -1,10 +1,10 @@
-# TrackBuddy desktop launch playbook
+# Tillgrove desktop launch playbook
 
 Status checked 2026-12-10. The free desktop app uses a local workspace and app PIN. The public GitHub repository has an open MIT readiness PR. The redesigned landing site and demo are available in the separate site checkout for review. The live site still serves the earlier design.
 
 ## 1. Make the source ready for public contributions
 
-1. Review [PR #1](https://github.com/M-SAUD/TrackBuddy/pull/1) and the desktop review branch together. Check which commits contain the license, contribution rules, security policy, and tested app changes. Review and merge with owner approval. Confirm that the root `LICENSE`, `CONTRIBUTING.md`, and `SECURITY.md` are on `main`. The repo is already public. The branch includes MIT, but public visibility by itself does not grant the MIT permissions to the default-branch code. [GitHub licensing guidance](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository)
+1. Review [PR #1](https://github.com/M-SAUD/Tillgrove/pull/1) and the desktop review branch together. Check which commits contain the license, contribution rules, security policy, and tested app changes. Review and merge with owner approval. Confirm that the root `LICENSE`, `CONTRIBUTING.md`, and `SECURITY.md` are on `main`. The repo is already public. The branch includes MIT, but public visibility by itself does not grant the MIT permissions to the default-branch code. [GitHub licensing guidance](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository)
 2. Review repository history and release artifacts for credentials, customer data, local databases, and private backup evidence. Confirm the project has rights to publish its source and assets, and preserve applicable dependency and asset notices. Enable security alerts and push protection, and make Windows CI a required check if branch protection supports it. Use [SECURITY.md](../SECURITY.md) for private reports. [GitHub security settings](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-security-and-analysis-settings-for-your-repository)
 3. Verify the public README on a fresh clone. It should give the Windows prerequisites, working commands, current limits, a link to releases, and a sample-led first run. Keep the desktop source and local workflows available under MIT. A hosted service can have separate terms, privacy disclosures, and paid operations.
 
@@ -18,7 +18,7 @@ Status checked 2026-12-10. The free desktop app uses a local workspace and app P
    Remove-Item Env:E2E_BUILD -ErrorAction SilentlyContinue
    npm run make
    ./scripts/verify-windows-package.ps1
-   Get-AuthenticodeSignature 'out/Arham Ledger-win32-x64/arham-ledger.exe'
+   Get-AuthenticodeSignature 'out/Tillgrove-win32-x64/Tillgrove.exe'
    Get-ChildItem 'out/make/squirrel.windows/x64' -Filter '*Setup.exe' |
      ForEach-Object { Get-AuthenticodeSignature -LiteralPath $_.FullName }
    ```
@@ -36,7 +36,7 @@ Public self-service account creation and paid checkout are pending. The desktop 
 3. Enable the private beta on staging. In a PowerShell session set `$env:TRACKBUDDY_CLOUD_URL = 'https://your-staging-api.example'`, then launch the packaged build from that session. Unlock locally, open **Settings → Backup & cloud → Sign in to cloud**, complete the email check in the browser, return to the app, and select **Refresh cloud status** if needed.
 4. Use a fictional ledger to verify encrypted upload, password and recovery-key restore on a second device, revocation, quota exhaustion, interrupted upload recovery, and deletion with cleanup retry. Release paid team access only after invitations, key rotation, roles and recovery work end to end. Live shared ledger editing is a separate roadmap item. [Cloud privacy and cost model](cloud-privacy-and-costs.md)
 
-Electron can also send native Windows toasts through its main process. TrackBuddy currently shows reminders inside the open app. A native reminder would need an explicit opt-in, generic wording, installed Squirrel shortcut verification, and tests under lock and notification settings. Delivery after exit requires a separate scheduler or background process decision. [Electron Windows notification requirements](https://www.electronjs.org/docs/latest/tutorial/notifications)
+Electron can also send native Windows toasts through its main process. Tillgrove currently shows reminders inside the open app. A native reminder would need an explicit opt-in, generic wording, installed Squirrel shortcut verification, and tests under lock and notification settings. Delivery after exit requires a separate scheduler or background process decision. [Electron Windows notification requirements](https://www.electronjs.org/docs/latest/tutorial/notifications)
 
 ## 4. Compete on the Windows bookkeeping workflow
 

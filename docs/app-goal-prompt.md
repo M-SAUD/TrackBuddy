@@ -1,6 +1,6 @@
-# TrackBuddy desktop goal prompt
+# Tillgrove desktop goal prompt
 
-> Make TrackBuddy ready for a free Windows desktop beta by completing one release-critical app module at a time. Read `AGENTS.md`, `CONTRIBUTING.md`, and `docs/release-tracker.md` before choosing the next module. Use `docs/feature-tracker.md` and `docs/billing-and-windows-launch.md` to check product decisions and release constraints.
+> Make Tillgrove ready for a free Windows desktop beta by completing one release-critical app module at a time. Read `AGENTS.md`, `CONTRIBUTING.md`, and `docs/release-tracker.md` before choosing the next module. Use `docs/feature-tracker.md` and `docs/billing-and-windows-launch.md` to check product decisions and release constraints.
 >
 > Start by recording the module, its user-visible acceptance checks, and any dependency. Trace the normal app entry point through renderer, preload, IPC, and storage as applicable. Implement the smallest complete change. Audit the diff for data loss, ledger accuracy, privacy, accessibility, and recovery risks relevant to the module. Fix confirmed in-scope issues and add focused regression coverage when existing tests leave a gap. Use fictional records and isolated data directories.
 >

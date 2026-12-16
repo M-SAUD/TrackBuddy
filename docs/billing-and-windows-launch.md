@@ -1,4 +1,4 @@
-﻿# TrackBuddy billing and Windows launch
+﻿# Tillgrove billing and Windows launch
 
 ## Billing recommendation
 
@@ -14,7 +14,7 @@ Compare PayHere if a Sri Lankan merchant account is the intended route. Its Recu
 ## How billing should work
 
 1. Create monthly provider prices for Individual at USD 9 and Business at USD 15 per seat. The owner counts as one paid seat. The free app needs no checkout or license key.
-2. Start hosted checkout in the system browser from a signed-in TrackBuddy session. Create the checkout server-side and bind it to the internal account ID, approved provider price, and validated seat count.
+2. Start hosted checkout in the system browser from a signed-in Tillgrove session. Create the checkout server-side and bind it to the internal account ID, approved provider price, and validated seat count.
 3. Verify signed webhook requests, deduplicate event IDs, and reconcile current provider subscription state so delayed events cannot restore expired access. Update D1 plan, access, and seats from confirmed billing state. The browser redirect only reports progress.
 4. Give subscribers a hosted billing portal or equivalent controls. Keep access through the paid period on scheduled cancellation. Once entitlement expires, lock cloud access and retain committed backups until the owner requests deletion. Keep account deletion accessible. On seat reductions, require the owner to select which seats to keep before the new limit takes effect.
 5. Test signup, duplicate and delayed events, payment failure, renewals, plan and seat changes, cancellation, reactivation, and refunds in a sandbox. Replace manual entitlements for production after the gateway is selected and the private cloud service is verified.

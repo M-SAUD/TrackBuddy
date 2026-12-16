@@ -1,9 +1,11 @@
-﻿# Design system
+# Tillgrove desktop design
 
-TrackBuddy is a Windows ledger for personal and small-business finances. Keep navigation compact, put the main action near the data it changes, and make account balances and transaction amounts easy to scan.
+Tillgrove is a Windows ledger for small businesses and personal use. Keep primary actions near the relevant records, preserve keyboard navigation and show amounts by currency.
 
-The default theme uses a warm stone canvas (#F2EFE9), soft ivory ledger panels (#FAF8F4), and deep teal accents (#285C55). A faint gradient gives the workspace depth. Use teal for navigation, primary actions, and keyboard focus. Keep green, red, and amber for financial or status information, with a readable label or icon beside the color.
+Charcoal is the default for new users. Use Inter with tabular figures, a #212224 canvas, #27272A panels, #2F3032 headers, subtle dark borders and bottom shadows. Lavender highlights primary actions and income trends. Peach and blue identify sidebar groups. Pair financial status colors with words or signs. Keep existing themes selectable.
 
-The title bar and top bar use frosted glass in the default theme. They have a translucent surface with a backdrop blur. Tables, forms, and dialogs use solid surfaces so their contents stay legible. The existing alternative themes remain available.
+Use four flexible summary columns on wide screens and two on smaller windows. Chart and list panels span two columns. Each workspace can hide or reorder widgets and restore defaults. Keep charts available as text and respect reduced motion.
 
-Use the TrackBuddy ledger mark in the navigation and window bar. Keep the wallet mascot in first-use guidance. Use consistent line icons and preserve visible keyboard focus, helpful error messages, and distinct sample-data labels.
+The Tillgrove mark pairs a lavender wallet with two mint leaves. The larger leaf uses fine banknote engraving, simplified at small sizes. Run `node scripts/build-icon.mjs` to regenerate the Windows icon and previews from the SVG.
+
+Pip is the wallet guide. Keep rewards optional, local, cosmetic and tied to setup, backup and report export. Never encourage spending or invented entries to maintain a streak.

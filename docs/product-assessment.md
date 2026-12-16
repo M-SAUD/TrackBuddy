@@ -2,7 +2,7 @@
 
 ## Assessment
 
-TrackBuddy has a useful foundation: local workspaces, double-entry-backed transactions, accounts, categories, budgets, recurring entries, documents, and export. Its local-first approach can appeal to people who prefer control over their records. These are product hypotheses, not evidence of demand.
+Tillgrove has a useful foundation: local workspaces, double-entry-backed transactions, accounts, categories, budgets, recurring entries, documents, and export. Its local-first approach can appeal to people who prefer control over their records. These are product hypotheses, not evidence of demand.
 
 Release gaps, in priority order:
 

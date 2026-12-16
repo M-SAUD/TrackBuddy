@@ -1,4 +1,30 @@
-# TrackBuddy release tracker
+# Tillgrove release tracker
+
+## Wallet and sprout logo · 16 December 2026 · 1.0.3
+
+- [x] Renamed the public GitHub repository to `M-SAUD/Tillgrove`, updated the local `origin`, and refreshed repository links in the contributor documentation.
+- [x] Owner chose a minimal wallet with a banknote-textured leaf. Updated the splash screen, sidebar, title bar, Windows app and setup icons. Pip remains the wallet guide.
+- [x] Type checking, lint, 48 unit tests, production build and four packaged Windows tests passed. Reviewed the light and dark size previews and packaged dashboard. Verified all ten icon sizes in both executables and the package security settings. The renderer bundle warning remains.
+- [x] Unsigned x64 installer SHA-256 `18361386DB4199A4958F4F5B1BC50FCBF790D4318EA9A227F6257EC3858439FD`. Clean installation, installed shortcut and upgrade checks remain open. No public release.
+
+## PIN clarity · 16 December 2026 · 1.0.2
+
+- [x] Removed low-contrast banners, simplified PIN creation and unlock, and kept the local file encryption notice visible. Windows Hello alternatives appear only when enrolled. No authentication or storage changes.
+- [x] Type checking, lint, 48 unit tests, production build and four packaged Windows tests passed. Checked the setup and unlock screenshots and mismatch feedback. The existing bundle-size warning remains.
+- [x] Verified the unsigned x64 package and copied installer SHA-256 `F2490ABCFDBB797D0D3FF7F1FB83173F6C41B8F1C23E271E3A7D0C91501C1991`. The clean install, upgrade and hardware checks below remain open.
+
+## Private Windows beta · 16 December 2026
+
+- [x] Tillgrove 1.0.1 and Pip. The owner selected a free unsigned private Windows beta for 5–10 invited testers. Use the [private beta guide](private-beta.md) and fictional records only.
+- [x] Keep the Squirrel package ID, WebAuthn origin, local preference keys and backup formats. Fresh packaged profiles use `%APPDATA%\Tillgrove`. Reuse a single existing ledger folder without migration. Stop if multiple candidate ledgers exist. Explicit test profiles stay isolated.
+- [x] Charcoal defaults for new profiles, seven themes, collapsible navigation, editable workspace dashboards, daily and monthly trend views, optional Pip accessories for setup, local backup and report export. Layouts and rewards stay on this device. Additional templates follow the beta.
+- [x] Type checking, lint, 48 desktop tests with one worker, 10 Worker tests, production build and four packaged Windows Playwright scenarios passed. The build still warns about the size of the renderer bundle. Packaged checks covered fictional backup/restore, theme persistence, dashboard ordering, visibility, reset and currency separation. Inspected onboarding and dashboard screenshots.
+- [x] Built the unsigned x64 setup locally with release fuses. The package verifier checked the license, app archive, executable, Squirrel metadata and Electron fuses. SHA-256 of this build is `FD1FF4A78EC6598B738FB51B2AA992A66B3BEF695DC4C480C934F72C5928FF36`. No distribution performed.
+- [ ] Verify clean installation and upgrade from the older Windows installer on isolated machines. Check shortcuts, PIN, Windows Hello on compatible hardware, recovery and rollback on supported Windows versions. Packaged app tests do not exercise the installer.
+- [ ] Recruit invited testers after clean-install checks. Record issues privately. Public signing, publication, brand clearance, accounting and accessibility review remain open. The landing site, v1 migration, paid cloud and live shared workspaces remain deferred.
+- Historical entries below use the product name and test counts in effect at the time.
+
+Solo release research (2026-12-15): see [solo developer release guide](solo-developer-release-guide.md) for sourced Store, signing, cost, and direct-distribution options. Documentation only; no app tests or release actions performed. MSIX packaging, data migration, signing, eligibility verification, and owner release decisions remain open.
 
 Use [AGENTS.md](../AGENTS.md) and the [desktop goal prompt](app-goal-prompt.md) when taking the next app module.
 
@@ -14,9 +40,27 @@ Use [AGENTS.md](../AGENTS.md) and the [desktop goal prompt](app-goal-prompt.md) 
 
 - [x] Record the free local-use policy and USD 9/month Individual and USD 15/user/month Business plans.
 - [x] Create the [feature tracker](feature-tracker.md) for Free and Paid decisions.
-- [ ] Decide the tier for each feature marked Undecided.
+- [x] Classify all local features Free and cloud features Paid (13 December 2026).
 - [ ] Choose a payment gateway. See the [billing and Windows launch guide](billing-and-windows-launch.md).
 - [ ] Validate storage, email, payment, and support costs before offering subscriptions.
+
+## Payment-provider application readiness
+
+See the [launch roadmap and open decisions](launch-roadmap-and-open-decisions.md) for the 14 December 2026 handbook assessment and remaining work across Windows, Supabase, Brevo, Cloudflare and Creem.
+
+Owner-supplied checklist; requirements and acceptance depend on the selected provider. Verify each item against the live application before marking it complete. The separate marketing site remains paused until reopened.
+
+- [ ] Website on an owned custom domain, accessible for provider review.
+- [ ] Working Electron application or testable demo, with reviewer access and instructions.
+- [ ] Accurate product description and representative screenshots.
+- [ ] Clearly displayed pricing and billing terms for the proposed offering.
+- [ ] Published privacy policy covering actual data handling and providers.
+- [ ] Published terms and conditions or end-user license agreement.
+- [ ] Published refund policy consistent with the selected provider's requirements.
+- [ ] Customer support email that works and matches the provider dashboard information.
+- [ ] Product download or delivery instructions that reflect the release actually available.
+
+These are readiness tasks, not confirmation of provider approval or authorization to publish, deploy, or enable billing.
 
 ## Current module: workspace regional settings
 
@@ -71,6 +115,14 @@ Use [AGENTS.md](../AGENTS.md) and the [desktop goal prompt](app-goal-prompt.md) 
 - Scope: desktop renderer and npm metadata. Keep Squirrel identity, installed executable, data path, accounting semantics, and cloud entitlements. See the [desktop launch playbook](desktop-launch-playbook.md) for open-source readiness, publishing, cloud account setup, monetization and the competitor comparison.
 - Verification (2026-12-10): typecheck, lint, 44 unit tests, and build passed. The Windows development package and all four packaged tests passed, including the zero amount, Quick Add icons, first-run checklist, Citrus Settings contrast, and quick guide. The renderer build reports its existing large chunk warning. Native Windows notifications, a supported upgrade test, and release signing remain open.
 
+## Current module: milestone feedback
+
+- [x] Successful first and 100th transaction celebrations use the complete active transaction count, exclude sample workspaces and corrections, and remain decorative with reduced motion. Failure to load optional celebration data must not make a successful transaction appear to fail.
+- Dependency: transaction creation IPC, SQLite journal, renderer feedback. No ledger calculation or retention changes.
+- Audit: milestone counts use active, non-superseded income, expense and transfer records rather than the paginated transaction list. Celebration failures do not change a saved entry; confetti is decorative and respects reduced-motion preferences. Milestone acknowledgements remain device-local.
+- Verification (2026-12-12): `npm run typecheck`, `npm run lint`, `npm test -- --maxWorkers=1 --testTimeout=15000` (45 tests), `npm run build`, `$env:E2E_BUILD='1'; npm run package`, and `npm run test:e2e` (4 packaged Windows tests) passed. The packaged test covers the first-record celebration; the ledger regression covers counts beyond 1,000 and corrections. Build retains its existing large-chunk warning.
+- External validation remains separate: signed public release, supported upgrade testing, and customer cloud and billing validation are still open. The 100th-record animation has not been separately exercised in a packaged UI test.
+
 ## Pending
 
 - [ ] Deferred by owner. Implement and verify v1 migration using representative historical databases and attachments when this work is reopened.
@@ -83,12 +135,12 @@ Use [AGENTS.md](../AGENTS.md) and the [desktop goal prompt](app-goal-prompt.md) 
 - [ ] Unify locale handling and add validated regional settings for additional workspaces.
 - [x] Build a Windows x64 Squirrel installer locally and verify the TrackBuddy MIT notice in its package.
 - [x] Add a Windows CI workflow and installer verifier.
-- [x] Verify the Windows workflow on GitHub's hosted runner. The [first run](https://github.com/M-SAUD/TrackBuddy/actions/runs/47300352084) passed the build, 38 unit tests, four packaged app tests, and unsigned installer verification.
+- [x] Verify the Windows workflow on GitHub's hosted runner. The [first run](https://github.com/M-SAUD/Tillgrove/actions/runs/47300352084) passed the build, 38 unit tests, four packaged app tests, and unsigned installer verification.
 - [ ] Configure publisher signing, verify clean install and upgrade, and publish a GitHub Release with a signed installer and checksum.
 - [ ] Verify update delivery between signed releases, then link the installer from the marketing site.
 - [ ] Conduct customer interviews and test willingness to pay before setting prices.
 - [ ] Review dependencies, commit history, and public repository security settings before release.
-- [ ] Review and merge the [open-source readiness pull request](https://github.com/M-SAUD/TrackBuddy/pull/1) so the MIT license is present on the default branch.
+- [ ] Review and merge the [open-source readiness pull request](https://github.com/M-SAUD/Tillgrove/pull/1) so the MIT license is present on the default branch.
 
 ## Desktop and marketing site
 
@@ -102,7 +154,7 @@ Use [AGENTS.md](../AGENTS.md) and the [desktop goal prompt](app-goal-prompt.md) 
 - [x] Push the marketing source to its separate private GitHub repository.
 - [x] Deploy and verify the [marketing site](https://trackbuddy-landing.saudrozf.workers.dev/) with Wrangler.
 - [ ] Paused with the site redesign. Connect the landing repository under Cloudflare Workers Builds when site work resumes.
-- [ ] Align the Windows installer and installed app name with TrackBuddy. Verify that upgrades preserve existing data and shortcuts when product metadata changes.
+- [ ] Verify the Tillgrove display name on an installed Windows upgrade. Verify that upgrades preserve existing data and shortcuts when product metadata changes.
 
 ## Release and marketing sequence
 
@@ -129,8 +181,9 @@ Use [AGENTS.md](../AGENTS.md) and the [desktop goal prompt](app-goal-prompt.md) 
 - [ ] Review encryption, authentication, deletion, metadata handling, and recovery with an independent security reviewer.
 - [x] Verify cloud entitlement, tenant isolation, role and seat checks, quota, and cancellation/reactivation with Worker tests.
 - [ ] Verify interrupted backups, restores on a second device, and quota exhaustion against the private Cloudflare test service.
-- [ ] Decide how customers keep backing up after the vault reaches 1 GB while retaining committed snapshots until account deletion. Cover canceled vaults in capacity planning.
-- [ ] Confirm the sign-in provider and pricing for customer scale. Document the metadata, logs, retention, and deletion in the customer privacy notice.
+- [x] Owner chose paid additional storage and selected-backup deletion at 1 GB.
+- [ ] Specify and implement storage pricing, downgrade, quota and safe deletion behavior; cover canceled vaults in capacity planning.
+- [ ] Implement and validate preferred Supabase Google sign-in and confirm provider pricing for customer scale. Document the metadata, logs, retention, and deletion in the customer privacy notice.
 - [ ] Complete billing only after the payment gateway is chosen. Keep paid launch disabled until then.
 
 
@@ -144,4 +197,16 @@ Live workspace collaboration is outside the launch scope. Shared backup vaults a
 - [ ] Add a shared workspace picker and role-specific access in the desktop app. Keep a local draft when a newer team revision blocks a save, and ask the editor to review both versions before retrying.
 - [ ] Verify edits on two devices, including interrupted sync, simultaneous saves, viewer access, revocation, and cancellation/reactivation. Verify that account deletion removes shared workspace data.
 - [ ] Validate storage size for real workspaces and attachments. The experimental API currently caps each encrypted revision at 256 KiB.
-- [ ] Decide revision history and recovery before launch. The shared workspace service holds current state. The separate backup service retains committed backups until account deletion.
+- [ ] Future roadmap: design revision history and recovery before shared-workspace launch. The shared workspace service holds current state. The separate backup service retains committed backups until account deletion.
+
+## Owner decisions and provider research (2026-12-13)
+
+- See [cloud, payments and signing guide](cloud-payments-and-signing-guide.md). Supabase Google authentication is preferred but not implemented or configured; the existing Worker trusts Cloudflare Access. Customer cloud and billing remain disabled.
+- All local features are Free; cloud features are Paid. Offer additional storage and selected-backup deletion at the 1 GB limit after implementation and validation. Shared-workspace history and recovery are deferred.
+- Documentation-only changes: no app or cloud tests run. Provider research and account sign-in are not deployed validation.
+
+## Requested follow-up: data location and guide topics (2026-12-14)
+
+- [x] Superseded by the 16 December owner decision. Keep existing Windows data folders in place. Fresh installs use Tillgrove. Do not migrate the v1 schema.
+- [ ] When the separate marketing site work resumes, consider original guides on budgeting with irregular income and a practical plan for getting out of debt. References for research: https://www.ynab.com/guide/irregular-income and https://www.ynab.com/guide/how-to-get-out-of-debt. Site source and deployment remain paused; do not copy the source articles.
+- 2026-12-14: Requests recorded only; the data path and site have not been changed or tested. Cloud recovery on another device, interruption cleanup, and independent security review remain open.

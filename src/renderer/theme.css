@@ -188,7 +188,7 @@ html[data-theme="dark"] { --canvas: #18181b; --glass: #232326; --glass-strong: #
 
 .titlebar-mark, .sidebar-mark { display: block; flex: none; object-fit: contain; }
 .titlebar-drag { font-weight: 650; }
-.sidebar-mark { border-radius: 8px; }
+.splash-mark { margin: 0 auto 16px; }
 
 html:is(:not([data-theme]), [data-theme="vercel"]) :is(.workspace, .auth-page) {
   background: linear-gradient(145deg, #ebece4, var(--canvas) 44%, #f4f1eb);
@@ -356,7 +356,10 @@ html[data-theme="citrus"] .card { box-shadow: none; }
 .celebration .buddy { width: 58px; height: auto; flex: none; }
 .celebration > span:nth-child(2) { flex: 1; font-size: .86rem; }
 .celebration strong { display: block; }
-.celebration-confetti { position: absolute; inset: -15px 10px auto; color: var(--brand); text-align: center; pointer-events: none; }
+.celebration-confetti { position: absolute; inset: -12px 20px auto; height: 22px; display: flex; justify-content: space-around; pointer-events: none; }
+.celebration-confetti i { display: block; width: 7px; height: 12px; border-radius: 2px; background: var(--brand); transform: rotate(28deg); }
+.celebration-confetti i:nth-child(2n) { background: #b75a19; transform: translateY(7px) rotate(-40deg); }
+.celebration-confetti i:nth-child(3n) { background: #49766c; transform: translateY(-5px) rotate(55deg); }
 @media (prefers-reduced-motion: no-preference) { .celebration-confetti { animation: buddy-greeting 800ms ease-out both; } }
 
 .streak-panel { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; padding:16px 20px; border:1px solid var(--line); border-radius:16px; background:var(--glass); color:var(--ink); }

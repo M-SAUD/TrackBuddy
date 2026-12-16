@@ -6,7 +6,7 @@ const faces = {
   cheerful: { eyes: "M27 46q4-6 8 0m8 0q4-6 8 0", mouth: "M34 52q5 11 13 0Z" },
 } satisfies Record<Expression, { eyes: string; mouth: string }>;
 
-export function Buddy({ expression = "welcome" }: { expression?: Expression }) {
+export function Buddy({ expression = "welcome", accessory }: { expression?: Expression; accessory?: import("./Progress").Accessory }) {
   const { eyes, mouth } = faces[expression];
   return (
     <svg className="buddy" data-expression={expression} viewBox="0 0 96 84" aria-hidden="true" focusable="false">
@@ -22,6 +22,11 @@ export function Buddy({ expression = "welcome" }: { expression?: Expression }) {
       <g stroke="#fff7df" strokeLinecap="round" strokeLinejoin="round">
         <path d={eyes} strokeWidth="4" fill="none" />
         <path d={mouth} strokeWidth="2.8" fill={expression === "cheerful" ? "#fff7df" : "none"} />
+      </g>
+      <g stroke="#29243c" strokeWidth="2.2" strokeLinejoin="round">
+        {accessory === 'Visor' && <path fill="#bca9f2" d="M18 30q20-19 44-6l3 8-49 5-9-3Z"/>}
+        {accessory === 'Glasses' && <g fill="none" stroke="#ffdb86"><circle cx="30" cy="44" r="8"/><circle cx="49" cy="44" r="8"/><path d="M38 44h3m-19 0h-5m40 0h6"/></g>}
+        {accessory === 'Bow tie' && <path fill="#f59dac" d="M40 70l-12-6v15l12-6 12 6V64Z"/>}
       </g>
     </svg>
   );

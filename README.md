@@ -1,6 +1,8 @@
-# TrackBuddy
+# Tillgrove
 
-A local-first desktop app for understanding personal and business income, expenses, and account balances. TrackBuddy is in development; verify reports independently before relying on them for financial or tax decisions.
+[Private Windows beta guide](docs/private-beta.md). Use fictional records for testing.
+
+A local-first Windows desktop app for small-business and personal finances, with workspace dashboards you can customize. Tillgrove is in private beta. Verify reports independently before relying on them for financial or tax decisions.
 
 ## Try it
 
@@ -8,7 +10,7 @@ After starting the app, create a PIN and choose **Explore sample data** to open 
 
 In your own workspace, Overview guides you through creating an account and recording your first transaction. You can reopen the quick guide in **Settings → Workspace**.
 
-For your own workspace, onboarding asks what you use TrackBuddy for, your priorities, currency, locale, timezone, and fiscal-year start. Priorities reorder the sidebar; all sections remain available. You can change them in Settings.
+For your own workspace, onboarding asks what you use Tillgrove for, your priorities, currency, locale, timezone, and fiscal-year start. Priorities reorder the sidebar; all sections remain available. You can change them in Settings.
 
 ## Current features
 
@@ -17,7 +19,7 @@ For your own workspace, onboarding asks what you use TrackBuddy for, your priori
 - Dashboard and reports with CSV, Excel and PDF exports; local receipt attachments.
 - PIN lock and optional Windows Hello where supported.
 
-The app stores data locally. **The PIN locks the application; it does not encrypt the database or attachments.** Use Settings to create a local backup of all workspaces and attachments. The backup is not encrypted; store it securely. Restoring replaces current data and uses the PIN from the backup. Backups include the database and referenced attachments, but not onboarding preferences stored in browser storage. A pre-restore copy remains under the application data directory, typically `%APPDATA%/Arham Ledger` for packaged Windows installs. Cloud backup and sync are not yet available. See [the assessment and roadmap](docs/product-assessment.md) for limitations and priorities.
+The app stores data locally. **The PIN locks the app; it does not encrypt the database or attachments.** Local backups are unencrypted. Restoring replaces the current workspaces and uses the PIN from the backup. Dashboard layout and Pip preferences are device-local and are not in the backup. New packaged installs use `%APPDATA%\Tillgrove`. Existing installs keep their current data folder. Cloud backup and sync are not available to customers. See [the assessment and roadmap](docs/product-assessment.md) for limitations and priorities.
 
 Version 1 databases are not automatically migrated. This version stops without changing them; retain a backup and the earlier app until a tested migration is available.
 
@@ -26,8 +28,8 @@ Version 1 databases are not automatically migrated. This version stops without c
 On Windows x64, install Node.js 22.12 or later and Git, then open PowerShell:
 
 ```powershell
-git clone https://github.com/M-SAUD/TrackBuddy.git
-cd TrackBuddy
+git clone https://github.com/M-SAUD/Tillgrove.git
+cd Tillgrove
 npm ci
 npm start
 ```
@@ -64,7 +66,7 @@ npm run make
 
 Electron Forge creates a Squirrel Setup executable, full NUPKG and RELEASES manifest in `out/make/squirrel.windows/x64/`. The verifier checks package contents and prints the Setup SHA-256. A locally built installer is unsigned unless signing is configured. Public distribution requires the separate signing, clean-install and upgrade checks in the [Windows launch guide](docs/billing-and-windows-launch.md). The package identity and data directory are intentionally retained for upgrades.
 
-TrackBuddy shows a workspace recording streak based on the date a transaction was actually recorded in the workspace time zone. Reminders are optional, displayed inside the app while it is open, and stored on this device. The database and attachments remain local, and local backups are unencrypted.
+Tillgrove shows a workspace recording streak based on the date a transaction was actually recorded in the workspace time zone. Reminders are optional, displayed inside the app while it is open, and stored on this device. Pip accessories and dashboard layouts are device-local. The database, attachments and local backups are unencrypted.
 
 The renderer uses React and TypeScript with a restricted preload bridge to the Electron main process and SQLite.
 
