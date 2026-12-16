@@ -1,0 +1,145 @@
+:root { font-family:"Inter Variable","Segoe UI",sans-serif; font-variant-numeric:tabular-nums; }
+html[data-theme="charcoal"] {
+  color-scheme:dark;
+  --canvas:#212224; --glass:#27272a; --glass-strong:#2f3032; --soft:#363739;
+  --glass-line:#191a1c; --line:#414246; --ink:#fafafa; --muted:#b4b4bb;
+  --brand:#b6a4e5; --brand-hover:#c9baf2; --on-brand:#211938;
+  --surface:var(--glass); --surface-raised:var(--glass-strong); --surface-subtle:var(--soft);
+  --success:#83ce94; --danger:#f2909f; --selection:#413951; --chart-blue:#aa91ee;
+  --category-first:#a389e1; --focus-color:#d3c2ff; --glass-shadow:0 12px 32px #0005;
+  background:var(--canvas); color:var(--ink); accent-color:var(--brand);
+  scrollbar-color:#57585c var(--canvas);
+}
+html[data-theme="charcoal"] {
+  & :is(body,#root,.workspace,.auth-page) { background:var(--canvas);color:var(--ink) }
+  & ::selection { background:#59477c; color:white }
+  & :is(.auth-card,.action-menu,.calculator-popover,.getting-started,.celebration,.setup-choice,.streak-panel,.account-main,.transaction-row,.recharts-default-tooltip) {
+    color:var(--ink); background:var(--glass) !important; border-color:var(--line) !important;
+  }
+  & :is(.sidebar,.card,.modal,.auth-card) {border:1px solid var(--glass-line);box-shadow:0 3px 1px #141517aa}
+  & .sidebar {background:var(--glass)!important; margin:10px 0 12px 12px;height:calc(100vh - 56px);top:42px;border-radius:17px;overflow:auto;padding:0 10px 12px}
+  & .sidebar-brand {background:var(--glass-strong);margin:0 -10px 14px;padding:19px 16px;border-bottom:1px solid var(--glass-line)}
+  & .sidebar-brand strong {font-size:1.1rem;letter-spacing:-.035em;color:white}
+  & :is(.sidebar-brand span,.sidebar-more summary,.sidebar nav button svg,.sidebar-settings svg) { color:var(--muted) }
+  & :is(.sidebar nav button,.sidebar-settings) { color:#ededf1; font-size:.87rem;font-weight:480 }
+  & .sidebar :is(button,summary):hover {background:var(--soft)}
+  & .sidebar button[aria-current="page"] {background:#434446;color:white}
+  & .sidebar button[aria-current="page"] svg {color:white}
+  & .nav-section {color:var(--brand)}
+  & .nav-group:first-child .nav-section {color:#e2a57e}
+  & .nav-group:last-child .nav-section {color:#8abaf0}
+  & :is(.topbar,.titlebar){background:var(--canvas)!important;border-color:transparent!important}
+  & :is(.button.secondary,.input,.workspace-select select,.theme-option,.setup-choice:hover,th,.action-item:hover,.action-item[data-highlighted]) {background:var(--soft)!important;color:var(--ink);border-color:#515257}
+  & .button.secondary {border:1px solid var(--glass-line);box-shadow:0 2px 1px #161718}
+  & .button.secondary:hover {background:#46474b!important}
+  & :is(.button.primary,.type-tabs button.active,.calculator-keypad button.equals){background:var(--brand);color:var(--on-brand)}
+  & .button.primary:hover {background:var(--brand-hover)}
+  & .button:disabled {opacity:.55}
+  & .input::placeholder {color:#bdbdc4}
+  & .input {caret-color:var(--brand)}
+  & .setup-choice:has(input:checked), & .theme-option.selected {background:var(--selection)!important;border-color:var(--brand)!important}
+  & :is(.recharts-text,.recharts-cartesian-axis-tick-value) {fill:var(--muted)}
+  & .recharts-cartesian-grid line {stroke:var(--line)}
+  & :is(.eyebrow,.account-icon,.avatar,.badge.blue,.money.transfer,.auth-icon) {color:var(--brand);background:var(--selection)}
+  & :is(.page-header h1,.card-title h2,.modal-header h2,.workspace-select select,.action-item,.account-main,.auth-card h1) {color:var(--ink)}
+  & :is(.badge.green,.badge.red,.badge.amber,.form-error,.global-error) {background:#39282d;color:#ffafbb}
+  & .badge.green {background:#233c2c;color:var(--success)}
+  & .badge.amber {background:#463326;color:#ffd095}
+  & :is(.compact-list>div,tr,.transaction-row):hover {background:var(--glass-strong)}
+  & :focus-visible {outline:2px solid var(--focus-color);outline-offset:2px}
+  & .widget-grid .card-title {background:var(--glass-strong);margin:-20px -20px 16px;padding:19px 20px;border-bottom:1px solid var(--glass-line);border-radius:15px 15px 0 0}
+}
+.nav-section {display:block;margin:12px 10px 6px;color:inherit;font-size:.69rem;font-weight:700;letter-spacing:.065em;text-transform:uppercase}
+.nav-group {display:grid;gap:4px}
+.app-shell.folded {grid-template-columns:minmax(0,1fr)}
+.folded .sidebar {display:none}
+.topbar .workspace-select {margin-right:auto;min-width:0}
+.topbar {gap:12px}
+.overview-title,.widget-list>div,.pip-heading,.pip-options {display:flex;align-items:center;gap:10px}
+.overview-title {justify-content:space-between;margin:0 0 18px}
+.overview-title h1 {font-size:1.6rem;letter-spacing:-.035em}
+.widget-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;align-items:stretch}
+.widget-grid>div {min-width:0}
+.widget-grid .wide-widget {grid-column:span 2}
+.widget-grid .card {padding:20px!important;min-width:0}
+.widget-grid .card:only-child {height:100%}
+.widget-grid .metric {min-height:128px!important}
+.widget-grid .metric>span {font-size:.88rem;font-weight:500;text-transform:none;letter-spacing:0;color:var(--muted)}
+.widget-grid .metric strong {font-size:clamp(1.2rem,1.95vw,1.78rem);line-height:1.22;letter-spacing:-.032em;margin:12px 0 6px;color:var(--ink)}
+.widget-grid .metric .money {font-size:inherit;white-space:normal;overflow-wrap:anywhere}
+.widget-grid .metric small {font-size:.74rem}
+.widget-grid .pie-chart {height:184px}
+.widget-grid .currency-chart {min-width:0}
+.widget-grid .compact-list>div {padding:14px 0;gap:12px}
+.widget-grid .compact-list strong {overflow-wrap:anywhere}
+.widget-list {max-height:52vh;overflow:auto;padding:0 6px}
+.widget-list>div {border-bottom:1px solid var(--line);padding:4px}
+.widget-list label {display:flex;gap:10px;align-items:center;flex:1;font-size:.88rem}
+.widget-list input,.pip-panel input {accent-color:var(--brand);width:16px;height:16px;vertical-align:middle}
+.widget-list .button {width:34px;padding:0}
+.theme-grid {grid-template-columns:repeat(auto-fit,minmax(82px,1fr))}
+.theme-swatch.charcoal {background:linear-gradient(110deg,#212224 60%,#b6a4e5 60%)}
+.pip-heading .buddy {width:66px;flex:none;height:auto}
+.pip-heading progress {height:7px;width:100%;accent-color:var(--brand)}
+.pip-heading p,.pip-panel label {font-size:.82rem;color:var(--muted)}
+.pip-options {flex-wrap:wrap}
+.widget-grid .streak-panel {margin:14px 0 0;padding:16px}
+@media(max-width:1160px){
+  .widget-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  .topbar .sync-state {display:none}
+  .page-content {padding-inline:20px}
+  .topbar {padding-inline:12px;gap:6px}
+}
+@media(max-width:760px){
+  .fold-button {display:none}
+  .folded .sidebar {display:flex}
+  .overview-title {flex-wrap:wrap}
+}
+
+html[data-theme="charcoal"] .modal-overlay {background:rgb(14 14 17 / .68)}
+html[data-theme="charcoal"] .titlebar button {color:var(--muted)}
+html[data-theme="charcoal"] .sidebar-more > div {border:0;margin:0;padding:0}
+html[data-theme="charcoal"] .sidebar-more summary {font-size:.78rem}
+html[data-theme="charcoal"] .sidebar-settings {margin-top:auto;border-top:1px solid var(--line)}
+html[data-theme="charcoal"] .workspace-select select {max-width:clamp(170px,23vw,350px)}
+.widget-grid .chart {height:205px}
+.widget-grid .chart-values>div {padding:4px 0}
+.widget-grid .chart-values dt::before {content:"";display:inline-block;width:14px;margin:0 8px 3px 0;border-top:3px solid var(--chart-blue)}
+.widget-grid .chart-values>div:last-child dt::before {border-top:2px dashed var(--muted)}
+.dashboard-toolbar {margin-bottom:18px}
+
+/* App lock. Keep the action, labels and local-file notice aligned. */
+.auth-page .auth-card {
+  width: min(430px, calc(100vw - 40px));
+  padding: 30px !important;
+  text-align: left;
+}
+.pin-heading { margin-bottom: 24px; }
+.pin-heading h1 {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  color: var(--ink);
+  font-size: 1.5rem;
+  font-weight: 680;
+  letter-spacing: -.03em;
+}
+.pin-heading svg, .pin-note svg { color: var(--brand); flex: none; }
+.pin-heading p { color: var(--muted); font-size: .91rem; line-height: 1.5; margin-top: 10px; }
+.auth-card .field > span { font-size: .85rem; color: var(--ink); font-weight: 550; }
+.auth-card .input { height: 44px; letter-spacing: .18em; padding-inline: 13px; }
+.auth-card .input:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }
+.auth-card .button { min-height: 42px; width: 100%; font-size: .91rem; }
+.auth-card .form-stack > .button { margin-top: 4px; }
+.pin-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  margin-top: 22px;
+  padding-top: 17px;
+  color: var(--muted);
+  font-size: .82rem;
+  line-height: 1.55;
+}
+.pin-note svg { margin-top: 2px; }

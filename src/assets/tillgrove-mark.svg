@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <title>Tillgrove</title>
+  <style>@media (max-width: 24px) { .fine-print { display:none } }</style>
+  <defs>
+    <path id="leaf" d="M62 49C60 20 80 6 113 5C113 36 96 56 62 49Z"/>
+    <pattern id="engraving" width="24" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-37)">
+      <path d="M0 1.5Q6 -1 12 1.5T24 1.5M0 4.5Q6 7 12 4.5T24 4.5" fill="none" stroke="#176849" stroke-width=".75"/>
+    </pattern>
+    <linearGradient id="leather" x1="0" x2=".35" y1="0" y2="1">
+      <stop stop-color="#d9caff"/><stop offset="1" stop-color="#b29ae9"/>
+    </linearGradient>
+  </defs>
+  <path d="M8 70V58Q8 46 22 43L94 31Q109 29 109 44V67Z" fill="#8062bd" stroke="#29213e" stroke-width="4"/>
+  <path d="M15 66Q12 52 24 50L100 38V68Z" fill="#392b57"/>
+  <g stroke="#183e35" stroke-width="4" stroke-linejoin="round">
+    <path d="M58 51Q26 57 19 20Q54 17 58 51Z" fill="#73c69c"/>
+    <use href="#leaf" fill="#a1edb5"/>
+  </g>
+  <!-- Banknote engraving and nested oval seal -->
+  <g class="fine-print">
+    <use href="#leaf" fill="url(#engraving)" opacity=".72"/>
+    <use href="#leaf" fill="none" stroke="#183e35" stroke-linejoin="round" stroke-width="4"/>
+    <path d="M67 45C67 23 85 12 108 10C105 35 92 48 67 45Z" fill="none" stroke="#338760" stroke-width="1.4"/>
+    <g transform="translate(87 28) rotate(-40)" fill="none" stroke="#307f56">
+      <ellipse rx="17" ry="11" stroke-width=".9"/>
+      <ellipse rx="14.8" ry="9.2" stroke-width=".9"/>
+      <ellipse rx="12.6" ry="7.2" stroke-width=".9"/>
+    </g>
+  </g>
+  <path d="M59 66Q58 49 40 36M59 65Q59 45 95 22" stroke="#194d3c" stroke-width="5" stroke-linecap="round" fill="none"/>
+  <path d="M8 56Q10 64 24 64H101Q116 64 116 79V104Q116 120 100 120H25Q8 120 8 103Z" fill="url(#leather)" stroke="#29213e" stroke-linejoin="round" stroke-width="4"/>
+  <path d="M97 80H117Q122 80 122 85V99Q122 104 117 104H97A12 12 0 1 1 97 80Z" fill="#382855"/>
+  <circle cx="98" cy="92" r="4.8" fill="#c8b6fa"/>
+</svg>

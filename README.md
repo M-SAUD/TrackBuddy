@@ -1,444 +1,87 @@
-# TrackBuddy
+# Tillgrove
 
-<p align="center">
-  <strong>Track your money, simply.</strong>
-</p>
+[Private Windows beta guide](docs/private-beta.md). Use fictional records for testing.
 
-<p align="center">
-  A local-first desktop finance tracker for personal and business finances.
-</p>
+A local-first Windows desktop app for small-business and personal finances, with workspace dashboards you can customize. Tillgrove is in private beta. Verify reports independently before relying on them for financial or tax decisions.
 
-<p align="center">
-  <img src="https://img.shields.io/badge/status-in%20development-yellow" alt="Status">
-  <img src="https://img.shields.io/badge/platform-desktop-blue" alt="Platform">
-  <img src="https://img.shields.io/badge/Electron-React%20%2B%20TypeScript-blue" alt="Stack">
-  <img src="https://img.shields.io/badge/database-SQLite-green" alt="Database">
-</p>
+## Try it
 
----
+After starting the app, create a PIN and choose **Explore sample data** to open an isolated sample workspace. Its numbers are fictional. Create a real workspace using **New workspace**, then switch between them using the workspace selector. Remove the sample from **Settings > Sample workspace**.
 
-## About TrackBuddy
+In your own workspace, Overview guides you through creating an account and recording your first transaction. You can reopen the quick guide in **Settings → Workspace**.
 
-**TrackBuddy** is a desktop finance tracking application designed to make managing money simple.
+For your own workspace, onboarding asks what you use Tillgrove for, your priorities, currency, locale, timezone, and fiscal-year start. Priorities reorder the sidebar; all sections remain available. You can change them in Settings.
 
-It supports both **personal** and **business** finances from the same application, allowing users to create separate profiles, manage multiple accounts, record transactions, monitor balances, and eventually analyze their financial activity through budgets and reports.
+## Current features
 
-TrackBuddy is designed around a simple idea:
+- Multiple local workspaces, accounts and categories; income, expense and transfer entries.
+- Account details, transaction corrections, budgets, recurring entries, invoices and bills.
+- Dashboard and reports with CSV, Excel and PDF exports; local receipt attachments.
+- PIN lock and optional Windows Hello where supported.
 
-> Every movement of money should be easy to record, understand, and track.
+The app stores data locally. **The PIN locks the app; it does not encrypt the database or attachments.** Local backups are unencrypted. Restoring replaces the current workspaces and uses the PIN from the backup. Dashboard layout and Pip preferences are device-local and are not in the backup. New packaged installs use `%APPDATA%\Tillgrove`. Existing installs keep their current data folder. Cloud backup and sync are not available to customers. See [the assessment and roadmap](docs/product-assessment.md) for limitations and priorities.
 
----
+Version 1 databases are not automatically migrated. This version stops without changing them; retain a backup and the earlier app until a tested migration is available.
 
-## Features
+## Set up from the repository
 
-### Profiles
+On Windows x64, install Node.js 22.12 or later and Git, then open PowerShell:
 
-Manage finances separately using different profiles.
-
-* Personal profiles
-* Business profiles
-* Multiple business profiles
-* Quick profile switching
-
-### Accounts
-
-Create and manage different types of financial accounts.
-
-* Bank
-* Cash
-* Assets
-* Liabilities
-* Debt
-* Equity
-
-Each account has its own fixed currency selected when the account is created.
-
-### Transactions
-
-Track money moving in and out of your accounts.
-
-Supported transaction types:
-
-* Income
-* Expense
-* Transfer
-* Adjustment
-
-Transactions can include:
-
-* Date
-* Amount
-* Category
-* Account
-* Notes
-* Tags
-* Reference number
-* Reconciliation status
-
-### Categories
-
-Organize income and expenses using customizable categories.
-
-Examples include:
-
-**Income**
-
-* Salary
-* Business Income
-* Freelance
-* Investment Income
-* Bonus
-* Refund
-
-**Expenses**
-
-* Food
-* Travel
-* Rent
-* Utilities
-* Transportation
-* Health
-* Education
-* Insurance
-* Subscriptions
-* Taxes
-
-Categories can be customized to match how you manage your finances.
-
----
-
-## Dashboard
-
-The planned TrackBuddy dashboard will provide an overview of your finances including:
-
-* Account balances
-* Recent transactions
-* Income and expenses
-* Budget status
-* Net worth
-* Financial summaries
-
----
-
-## Reports
-
-TrackBuddy is planned to support financial reports including:
-
-* Profit & Loss
-* Balance Sheet
-* Cash Flow Statement
-* Net Worth
-* Income by Category
-* Expenses by Category
-* Debt Payoff Progress
-* Custom Date Comparisons
-
-Reports are planned to support **PDF** and **Excel** export.
-
----
-
-## Tech Stack
-
-| Layer         | Technology          |
-| ------------- | ------------------- |
-| Desktop       | Electron            |
-| Frontend      | React               |
-| Language      | TypeScript          |
-| Styling       | Tailwind CSS        |
-| Components    | shadcn/ui + Radix   |
-| Forms         | React Hook Form     |
-| Validation    | Zod                 |
-| State         | Zustand             |
-| Database      | SQLite              |
-| SQLite Driver | better-sqlite3      |
-| ORM           | Drizzle ORM         |
-| Charts        | Recharts            |
-| Testing       | Vitest + Playwright |
-| Packaging     | electron-builder    |
-
----
-
-## Architecture
-
-TrackBuddy separates the desktop application into three main layers:
-
-```text
-┌──────────────────────────────┐
-│          Renderer            │
-│                              │
-│   React + TypeScript UI      │
-│   Zustand                    │
-│   Tailwind / shadcn          │
-└──────────────┬───────────────┘
-               │
-               │ Typed API
-               ▼
-┌──────────────────────────────┐
-│           Preload            │
-│                              │
-│       contextBridge          │
-└──────────────┬───────────────┘
-               │
-               │ IPC
-               ▼
-┌──────────────────────────────┐
-│        Electron Main         │
-│                              │
-│   Services                   │
-│   Validation                 │
-│   Database Access            │
-│   File Access                │
-└──────────────┬───────────────┘
-               │
-               ▼
-┌──────────────────────────────┐
-│          SQLite DB           │
-│                              │
-│   better-sqlite3 + Drizzle   │
-└──────────────────────────────┘
-```
-
-The renderer does not directly access the database or Node.js APIs.
-
-Database and filesystem operations remain inside the Electron main process.
-
----
-
-## Project Structure
-
-```text
-trackbuddy/
-│
-├── forge.config.ts
-├── package.json
-├── tsconfig.json
-├── vite.main.config.ts
-├── vite.preload.config.ts
-├── vite.renderer.config.ts
-├── drizzle.config.ts
-│
-├── resources/
-│
-└── src/
-    │
-    ├── main/
-    │   ├── main.ts
-    │   ├── window.ts
-    │   │
-    │   ├── ipc/
-    │   │   ├── accounts.ipc.ts
-    │   │   ├── transactions.ipc.ts
-    │   │   ├── categories.ipc.ts
-    │   │   ├── budgets.ipc.ts
-    │   │   ├── reports.ipc.ts
-    │   │   └── settings.ipc.ts
-    │   │
-    │   ├── services/
-    │   │   ├── accounts.service.ts
-    │   │   ├── transactions.service.ts
-    │   │   ├── categories.service.ts
-    │   │   ├── budgets.service.ts
-    │   │   ├── reports.service.ts
-    │   │   ├── recurring.service.ts
-    │   │   └── auditLog.service.ts
-    │   │
-    │   ├── db/
-    │   │   ├── client.ts
-    │   │   ├── schema.ts
-    │   │   └── migrations/
-    │   │
-    │   └── security/
-    │       ├── appLock.ts
-    │       └── keychain.ts
-    │
-    ├── preload/
-    │   └── preload.ts
-    │
-    ├── shared/
-    │   ├── types/
-    │   └── constants/
-    │
-    └── renderer/
-        ├── App.tsx
-        ├── renderer.tsx
-        │
-        ├── routes/
-        │   ├── Dashboard/
-        │   ├── Accounts/
-        │   ├── Transactions/
-        │   ├── Categories/
-        │   ├── Budgets/
-        │   ├── Reports/
-        │   └── Settings/
-        │
-        ├── components/
-        ├── stores/
-        ├── hooks/
-        └── lib/
-```
-
----
-
-## Data Model
-
-TrackBuddy is built around several core entities.
-
-### Profile
-
-Represents a personal or business financial workspace.
-
-### Account
-
-Represents somewhere money or value is stored or owed.
-
-Examples:
-
-```text
-Bank
-Cash
-Asset
-Liability
-Debt
-Equity
-```
-
-### Transaction
-
-Represents money moving between accounts or categories.
-
-```text
-Income
-Expense
-Transfer
-Adjustment
-```
-
-### Category
-
-Used to classify income and expenses.
-
-### Budget
-
-Stores planned spending or income amounts for specific periods.
-
-### Recurring Rule
-
-Defines automatically repeating transactions such as:
-
-```text
-Salary
-Rent
-Subscriptions
-Loan payments
-```
-
-### Audit Log
-
-Keeps a record of transaction changes so financial history does not silently disappear.
-
----
-
-## Security
-
-TrackBuddy is designed with desktop security in mind.
-
-The application architecture uses:
-
-```text
-contextIsolation: true
-nodeIntegration: false
-```
-
-The renderer communicates with the Electron main process through a restricted typed preload API.
-
-### Security Roadmap
-
-**Initial**
-
-* PIN app lock
-* Isolated renderer
-* Restricted IPC API
-
-**Planned**
-
-* OS biometrics
-* Secure keychain storage
-* Full local database encryption
-
----
-
-## Local-First
-
-TrackBuddy is designed as a **local-first application**.
-
-Your financial database lives locally on your computer rather than requiring an online account for normal operation.
-
-Future cloud backup or synchronization is intended to remain optional.
-
----
-
-### Future Implementation
-
-* [ ] Optional cloud backup
-* [ ] Optional sync
-* [ ] Multi-user bookkeeping
-* [ ] Team roles
-* [ ] Mobile companion app
-* [ ] Cross-currency net worth reporting
-
----
-
-## Development
-
-Clone the repository:
-
-```bash
-git clone <your-repository-url>
-cd trackbuddy
-```
-
-Install dependencies:
-
-```bash
-npm install
-```
-
-Run the development build using the scripts configured in `package.json`.
-
-```bash
+```powershell
+git clone https://github.com/M-SAUD/Tillgrove.git
+cd Tillgrove
+npm ci
 npm start
 ```
 
-> Development commands may change as the project configuration evolves.
+For the current development build, run `git switch tillgrove/local-backup-cloud-foundation` after cloning if it is available on the remote. The first launch asks you to create an app PIN. Choose **Explore sample data** to try fictional records.
 
----
+## Development and release workflow
 
-## Philosophy
+Contributors make a focused branch and open a pull request; changes reach the app after maintainer review and merge. The current review queue uses `tillgrove/release-readiness` as the integration branch: task branches target that branch, then a separate maintainer pull request carries reviewed changes to `main`. Check the pull request's base branch and [contribution guide](CONTRIBUTING.md) before starting, since branch targets can change.
 
-TrackBuddy aims to make financial tracking:
+GitHub Actions runs the [Windows verification workflow](.github/workflows/windows.yml) on pull requests and pushes to `main`. It runs type checking, lint, the Vitest unit suite, the production build, packaged Electron Playwright tests, and an unsigned installer/package check. This workflow checks code; it does not sign, publish, or automatically release an installer. The separate [Windows launch playbook](docs/desktop-launch-playbook.md) describes the manual release steps and approvals.
 
-**Simple. Private. Understandable.**
+`npm test` runs the unit tests. `npm run test:e2e` runs the Playwright scenarios in `tests/e2e/packaged.spec.ts`. Before that, set `$env:E2E_BUILD = "1"` in PowerShell and run `npm run package` to create an unpacked Windows app under `out/`; Playwright launches that executable with an isolated temporary data directory. It does not run the Setup installer or verify an upgrade. For Worker changes, run `npx vitest run --config cloud/vitest.config.ts`; that suite is separate from the current Windows workflow.
 
-No complicated workflow should stand between you and knowing where your money went.
+Windows publication is a separate manual process: prepare and test a versioned commit, sign and timestamp the installer with the approved publisher, verify clean install and upgrade, then create a draft GitHub prerelease with the installer, checksum, and notes. Publish only after owner approval. Merging a pull request or passing CI does not publish a release.
 
----
+As of 16 December 2026, there is no published Windows installer release. The latest local installer is unsigned, and clean installation, upgrade, signing, and tester checks remain open in the [release tracker](docs/release-tracker.md).
 
-## Contributing
+Run the project checks with:
 
-TrackBuddy is currently under development.
+```powershell
+npm run typecheck
+npm run lint
+npm test
+npm run build
+```
 
-Issues, ideas, bug reports, and feature suggestions are welcome as the project evolves.
+To test the packaged app on Windows, enable the test build and run Playwright:
 
----
+```powershell
+$env:E2E_BUILD = "1"
+npm run package
+npm run test:e2e
+Remove-Item Env:E2E_BUILD
+```
 
-## License
+## Create a Windows installer
 
-License information will be added once the project's distribution license is finalized.
+Use Windows x64 with Node.js and dependencies installed. Open a fresh PowerShell session, or remove `E2E_BUILD` if it was set for tests, then run:
 
----
+```powershell
+Remove-Item Env:E2E_BUILD -ErrorAction SilentlyContinue
+npm run make
+./scripts/verify-windows-package.ps1
+```
 
-<p align="center">
-  <strong>TrackBuddy</strong>
-  <br>
-  Track your money, simply.
-</p>
+Electron Forge creates a Squirrel Setup executable, full NUPKG and RELEASES manifest in `out/make/squirrel.windows/x64/`. The verifier checks package contents and prints the Setup SHA-256. A locally built installer is unsigned unless signing is configured. Public distribution requires the separate signing, clean-install and upgrade checks in the [Windows launch guide](docs/billing-and-windows-launch.md). The package identity and data directory are intentionally retained for upgrades.
+
+Tillgrove shows a workspace recording streak based on the date a transaction was actually recorded in the workspace time zone. Reminders are optional, displayed inside the app while it is open, and stored on this device. Pip accessories and dashboard layouts are device-local. The database, attachments and local backups are unencrypted.
+
+The renderer uses React and TypeScript with a restricted preload bridge to the Electron main process and SQLite.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), the [feature tracker](docs/feature-tracker.md), and the [release tracker](docs/release-tracker.md). Licensed under [MIT](LICENSE).
+
+For online test accounts, paid feature status, and the steps to publish the signed beta and open-source the default branch, see the [desktop launch playbook](docs/desktop-launch-playbook.md).

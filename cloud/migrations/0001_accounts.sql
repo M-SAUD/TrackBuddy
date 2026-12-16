@@ -1,0 +1,6 @@
+CREATE TABLE accounts (
+  id TEXT PRIMARY KEY NOT NULL,
+  email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  approved INTEGER NOT NULL DEFAULT 0 CHECK (approved IN (0, 1)),
+  created_at TEXT NOT NULL
+);
