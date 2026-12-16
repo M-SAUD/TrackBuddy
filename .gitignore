@@ -96,3 +96,6 @@ dist/
 test-results/
 playwright-report/
 .smoke-data*/
+
+# Private security review evidence
+/docs/security-audit-tracker.local.md

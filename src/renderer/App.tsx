@@ -1,3 +1,11 @@
+import { DashboardLayout } from './components/DashboardLayout';
+import { award, PipPanel, usePip } from './components/Progress';
+import { Line, LineChart } from 'recharts';
+import { PanelLeft } from 'lucide-react';
+import { StreakProgress } from './components/StreakProgress';
+import { formatMoney, useWorkspaceLocale } from "./components/ui";
+import { Buddy } from "./components/Buddy";
+import { workspaceInputSchema } from "../shared/schemas";
 import {
   useCallback,
   useEffect,
@@ -9,6 +17,9 @@ import {
 import {
   ArrowLeft,
   ArrowLeftRight,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Check,
   BookOpen,
   CalendarClock,
   Calculator,
@@ -26,7 +37,6 @@ import {
   RefreshCw,
   Search,
   Settings,
-  ShieldCheck,
   Tags,
   UsersRound,
   WalletCards,
@@ -37,8 +47,10 @@ import {
   SlidersHorizontal,
   icons,
 } from "lucide-react";
+import tillgroveMark from "../assets/tillgrove-mark.svg?url";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as Dialog from "@radix-ui/react-dialog";
+import Decimal from "decimal.js";
 import {
   Bar,
   BarChart,
@@ -56,6 +68,7 @@ import type {
   AccountDetail,
   AccountType,
   AppTheme,
+  DashboardData,
   Category,
   CategoryKind,
   FinancialAccount,
@@ -71,6 +84,7 @@ import {
   registerWithPlatformAuthenticator,
 } from "./lib/webauthn";
 import { useLedgerStore } from "./store";
+import { CloudBackupPanel } from "./components/CloudBackupPanel";
 import {
   ActionItem,
   ActionMenu,
@@ -196,7 +210,7 @@ function TitleBar() {
   return (
     <div className="titlebar">
       <div className="titlebar-drag">
-        <BookOpen size={14} /> TrackBuddy
+        <img className="titlebar-mark" src={tillgroveMark} alt="" width={18} height={18} /> Tillgrove
       </div>
       <div className="window-controls">
         <button
@@ -227,10 +241,8 @@ function Splash({ text }: { text: string }) {
     <>
       <TitleBar />
       <main className="auth-page">
-        <div className="brand-orb">
-          <BookOpen />
-        </div>
-        <h1>TrackBuddy</h1>
+        <img src={tillgroveMark} width={72} height={72} alt="" className="splash-mark" />
+        <h1>Tillgrove</h1>
         <p>{text}</p>
       </main>
     </>
@@ -243,7 +255,7 @@ function PinSetup({ onDone }: { onDone(): Promise<void> }) {
     event.preventDefault();
     const form = new FormData(event.currentTarget),
       pin = value(form, "pin");
-    if (pin !== value(form, "confirm")) return setError("PINs do not match");
+    if (pin !== value(form, "confirm")) return setError("The PINs don’t match. Enter the same PIN in both fields.");
     setBusy(true);
     const result = await window.ledgerApi.auth.setupPin(pin);
     setBusy(false);
@@ -255,21 +267,19 @@ function PinSetup({ onDone }: { onDone(): Promise<void> }) {
       <TitleBar />
       <main className="auth-page">
         <Card className="auth-card">
-          <div className="brand-orb">
-            <ShieldCheck />
-          </div>
-          <p className="eyebrow">LOCAL-FIRST SECURITY</p>
-          <h1>Create your ledger PIN</h1>
-          <p>
-            Your PIN locks the app. It does not encrypt the files stored on this device.
-          </p>
-          <form onSubmit={submit} className="form-stack">
+          <header className="pin-heading">
+            <h1><Lock aria-hidden="true" />Create your PIN</h1>
+            <p>Use this PIN to unlock Tillgrove on this device.</p>
+          </header>
+          <form onSubmit={submit} className="form-stack" onInput={() => setError("")}>
             <Field label="PIN (4–12 digits)">
               <Input
                 name="pin"
                 type="password"
                 inputMode="numeric"
-                pattern="\d{4,12}"
+                autoComplete="new-password"
+                pattern="[0-9]{4,12}"
+                title="Use 4 to 12 digits"
                 required
                 autoFocus
               />
@@ -277,14 +287,21 @@ function PinSetup({ onDone }: { onDone(): Promise<void> }) {
             <Field label="Confirm PIN">
               <Input
                 name="confirm"
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? "pin-error" : undefined}
                 type="password"
                 inputMode="numeric"
+                autoComplete="new-password"
                 required
               />
             </Field>
-            {error && <div className="form-error">{error}</div>}
-            <Button disabled={busy}>{busy ? "Securing…" : "Create PIN"}</Button>
+            {error && <div id="pin-error" role="alert" className="form-error">{error}</div>}
+            <Button disabled={busy}>{busy ? "Creating PIN…" : "Create PIN"}</Button>
           </form>
+          <div className="pin-note">
+            <Info aria-hidden="true" size={17} />
+            <p>The PIN locks the app. Your ledger and attachments stay unencrypted on this device.</p>
+          </div>
         </Card>
       </main>
     </>
@@ -331,23 +348,21 @@ function Unlock({
       <TitleBar />
       <main className="auth-page">
         <Card className="auth-card">
-          <div className="brand-orb">
-            <Lock />
-          </div>
-          <p className="eyebrow">WELCOME BACK</p>
-          <h1>Unlock your ledger</h1>
-          <p>Financial data stays on this device.</p>
+          <header className="pin-heading">
+            <h1><Lock aria-hidden="true" />Unlock Tillgrove</h1>
+            <p>{helloEnrolled ? "Use Windows Hello or enter your PIN." : "Enter your PIN to open the app."}</p>
+          </header>
           {helloEnrolled && (
             <Button className="hello-button" onClick={() => void hello()}>
               <Fingerprint /> Use Windows Hello
             </Button>
           )}
-          <div className="divider">or enter PIN</div>
-          <form onSubmit={pin} className="form-stack">
+          {helloEnrolled && <div className="divider">or</div>}
+          <form onSubmit={pin} className="form-stack" onInput={() => setError("")}>
             <Field label="PIN">
-              <Input name="pin" type="password" required autoFocus />
+              <Input name="pin" type="password" inputMode="numeric" autoComplete="current-password" required autoFocus />
             </Field>
-            {error && <div className="form-error">{error}</div>}
+            {error && <div role="alert" className="form-error">{error}</div>}
             <Button disabled={busy}>{busy ? "Checking…" : "Unlock"}</Button>
           </form>
         </Card>
@@ -368,16 +383,36 @@ function LedgerApplication({ onLocked }: { onLocked(): Promise<void> }) {
       clearError,
     } = useLedgerStore(),
     [page, setPage] = useState<Page>("dashboard"),
+    [collapsed,setCollapsed] = useState(false),
     [menuOpen, setMenuOpen] = useState(false),
+    [moreOpen, setMoreOpen] = useState(true),
     [accountOpen, setAccountOpen] = useState(false),
     [workspaceOpen, setWorkspaceOpen] = useState(false),
     [quickType, setQuickType] = useState<"income" | "expense" | "transfer">(),
     [detailId, setDetailId] = useState<string>(),
-    [setupVersion, setSetupVersion] = useState(0);
+    [setupVersion, setSetupVersion] = useState(0),
+    [celebration, setCelebration] = useState("");
+  useEffect(() => {
+    const handle = (event: Event) => setCelebration((event as CustomEvent<string>).detail);
+    window.addEventListener("trackbuddy-celebration", handle);
+    return () => window.removeEventListener("trackbuddy-celebration", handle);
+  }, []);
   useEffect(() => { const update = () => setSetupVersion((version) => version + 1); window.addEventListener("trackbuddy-setup", update); return () => window.removeEventListener("trackbuddy-setup", update); }, []);
   useEffect(() => {
     void loadWorkspaces();
+    let active = true;
+    void window.ledgerApi.preferences.theme().then((result) => {
+      if (active && result.ok) document.documentElement.dataset.theme = result.data;
+    });
+    return () => { active = false; };
   }, [loadWorkspaces]);
+  const pip = usePip(workspaces.find(w=>w.id===workspaceId)?.id ?? workspaces[0]?.id ?? '');
+  useEffect(()=>{ setCelebration(''); },[workspaceId,pip.hidden]);
+  useEffect(()=>{
+    if (!celebration) return;
+    const timer = window.setTimeout(()=>setCelebration(''), 9000);
+    return ()=>window.clearTimeout(timer);
+  },[celebration]);
   if (!workspaces.length)
     return (
       <>
@@ -402,39 +437,46 @@ function LedgerApplication({ onLocked }: { onLocked(): Promise<void> }) {
   void setupVersion;
   const setup = readSetup(workspace.id);
   const priority = new Set(["dashboard", "transactions", "accounts", ...setup.goals]);
-  nav.sort((a,b) => Number(priority.has(b[0])) - Number(priority.has(a[0])));
+  const primaryNav = nav.filter(([id]) => priority.has(id));
+  const secondaryNav = nav.filter(([id]) => !priority.has(id));
+  const renderNavItem = ([id, label, icon]: [Page, string, ReactNode]) => (
+    <button key={id} type="button" className={page === id ? "active" : undefined}
+      aria-current={page === id ? "page" : undefined} onClick={() => go(id)}>
+      {icon}{label}
+    </button>
+  );
   const go = (next: Page) => {
     setPage(next);
+    if (secondaryNav.some(([id]) => id === next)) setMoreOpen(true);
     setDetailId(undefined);
     setMenuOpen(false);
   };
   return (
     <div className="desktop">
       <TitleBar />
-      <div className="app-shell">
+      <div className={collapsed ? "app-shell folded" : "app-shell"}>
         <aside className={menuOpen ? "sidebar open" : "sidebar"}>
           <div className="sidebar-brand">
-            <div className="brand-small">
-              <BookOpen />
-            </div>
+            <img className="sidebar-mark" src={tillgroveMark} alt="" width={34} height={34} />
             <div>
-              <strong>TrackBuddy</strong>
+              <strong>Tillgrove</strong>
               <span>{setup.purpose === "business" ? "Business finances" : "Personal finances"}</span>
             </div>
           </div>
-          <nav>
-            {nav.map(([idValue, label, icon]) => (
-              <button
-                key={idValue}
-                className={page === idValue ? "active" : ""}
-                onClick={() => go(idValue)}
-              >
-                {icon}
-                {label}
-              </button>
-            ))}
+          <nav aria-label="Workspace tools">
+            <span className="nav-section">Workspace</span>
+            {primaryNav.map(renderNavItem)}
+            {secondaryNav.length > 0 && (
+              <details className="sidebar-more" open={moreOpen} onToggle={event => setMoreOpen(event.currentTarget.open)}>
+                <summary>More</summary>
+                <div>{(['Finance','Insights'] as const).map(group=>{
+                  const links = secondaryNav.filter(([id])=>['reports','audit'].includes(id)===(group==='Insights'));
+                  return links.length ? <div key={group} className="nav-group"><span className="nav-section">{group}</span>{links.map(renderNavItem)}</div> : null;
+                })}</div>
+              </details>
+            )}
           </nav>
-          <button className="sidebar-settings" onClick={() => go("settings")}>
+          <button className="sidebar-settings" aria-current={page === "settings" ? "page" : undefined} onClick={() => go("settings")}>
             <Settings /> Settings
           </button>
         </aside>
@@ -443,10 +485,13 @@ function LedgerApplication({ onLocked }: { onLocked(): Promise<void> }) {
             <Button
               variant="ghost"
               className="menu-button"
+              aria-label="Workspace menu"
+              aria-expanded={menuOpen}
               onClick={() => setMenuOpen(!menuOpen)}
             >
               <Menu />
             </Button>
+            <Button variant="ghost" className="fold-button" aria-label={collapsed?"Show sidebar":"Hide sidebar"} aria-expanded={!collapsed} onClick={()=>setCollapsed(!collapsed)}><PanelLeft/></Button>
             <div className="workspace-select">
               <div className="avatar">
                 <Landmark />
@@ -454,6 +499,7 @@ function LedgerApplication({ onLocked }: { onLocked(): Promise<void> }) {
               <div>
                 <span>Active workspace</span>
                 <Select
+                  aria-label="Active workspace"
                   value={workspace.id}
                   onChange={(event) => setWorkspace(event.target.value)}
                 >
@@ -485,8 +531,9 @@ function LedgerApplication({ onLocked }: { onLocked(): Promise<void> }) {
                     {(!accounts.some((account) => !account.isArchived) || !categories.some((category) => !category.isArchived && category.kind === "income") || !categories.some((category) => !category.isArchived && category.kind === "expense")) && <DropdownMenu.Label className="quick-add-help">Create an active account and matching category to enable every option.</DropdownMenu.Label>}
                     {(["income", "expense", "transfer"] as const).map((type) => {
                       const disabled = !accounts.some((account) => !account.isArchived) || (type !== "transfer" && !categories.some((category) => !category.isArchived && category.kind === type));
+                      const Icon = { income: ArrowDownLeft, expense: ArrowUpRight, transfer: ArrowLeftRight }[type];
                       return <DropdownMenu.Item key={type} className="action-item" disabled={disabled} onSelect={() => setQuickType(type)}>
-                        Add {type}
+                        <Icon size={17} aria-hidden="true" /> Add {type}
                       </DropdownMenu.Item>;
                     })}
                   </DropdownMenu.Content>
@@ -521,12 +568,20 @@ function LedgerApplication({ onLocked }: { onLocked(): Promise<void> }) {
                 page={page}
                 workspace={workspace}
                 onAccountOpen={() => setAccountOpen(true)}
+                onTransactionOpen={(type) => setQuickType(type)}
+                onCategoriesOpen={() => go("categories")}
                 onDetail={setDetailId}
               />
             )}
           </div>
         </main>
       </div>
+      {!pip.hidden && celebration && <div className="celebration" role="status">
+        <Buddy expression="cheerful" accessory={pip.equipped} />
+        <span><strong>Nice work!</strong> {celebration}</span>
+        <Button variant="ghost" aria-label="Dismiss celebration" onClick={() => setCelebration("")}><X /></Button>
+        <span className="celebration-confetti" aria-hidden="true"><i /><i /><i /><i /><i /><i /></span>
+      </div>}
       <AccountModal
         open={accountOpen}
         onOpenChange={setAccountOpen}
@@ -560,14 +615,15 @@ function WorkspaceModal({
           void action.run(
             async () => {
               const created=unwrap(
-                await window.ledgerApi.workspaces.create({
+                await window.ledgerApi.workspaces.create(validateWorkspace({
                   name: value(form, "name"),
-                  locale: navigator.language || "en-US",
+                  locale: value(form, "locale"),
                   currency: value(form, "currency"),
-                  timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
-                  fiscalYearStartMonth: 1,
-                }),
+                  timezone: value(form, "timezone"),
+                  fiscalYearStartMonth: Number(value(form, "fiscal")),
+                })),
               );
+              saveSetup(created.id,{purpose:value(form,"purpose")==="personal"?"personal":"business",goals:["transactions"]});
               await loadWorkspaces();
               setWorkspace(created.id);
             },
@@ -583,10 +639,14 @@ function WorkspaceModal({
             placeholder="Personal, household, or business"
           />
         </Field>
+        <Field label="Workspace purpose"><Select name="purpose" defaultValue="business"><option value="business">Business</option><option value="personal">Personal</option></Select></Field>
         <Field label="Default currency">
           <CurrencySelect name="currency" />
         </Field>
-        {action.error && <div className="form-error full">{action.error}</div>}
+        <Field label="Locale"><Input name="locale" defaultValue={navigator.language || "en-US"} required /></Field>
+        <Field label="Timezone"><Input name="timezone" defaultValue={Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"} required /></Field>
+        <Field label="Fiscal year starts"><Select name="fiscal" defaultValue="1">{Array.from({length:12},(_,i)=><option key={i+1} value={i+1}>{new Intl.DateTimeFormat("en",{month:"long",timeZone:"UTC"}).format(new Date(Date.UTC(2024,i,1)))}</option>)}</Select></Field>
+        {action.error && <div className="form-error full" role="alert">{action.error}</div>}
         <div className="modal-actions full">
           <Button
             type="button"
@@ -605,14 +665,18 @@ function PageContent({
   page,
   workspace,
   onAccountOpen,
+  onTransactionOpen,
+  onCategoriesOpen,
   onDetail,
 }: {
   page: Page;
   workspace: Workspace;
   onAccountOpen(): void;
+  onTransactionOpen(type: "income" | "expense"): void;
+  onCategoriesOpen(): void;
   onDetail(id: string): void;
 }) {
-  if (page === "dashboard") return <Dashboard workspace={workspace} />;
+  if (page === "dashboard") return <Dashboard key={workspace.id} workspace={workspace} onAccountOpen={onAccountOpen} onTransactionOpen={onTransactionOpen} onCategoriesOpen={onCategoriesOpen} />;
   if (page === "transactions") return <Transactions workspace={workspace} />;
   if (page === "accounts")
     return (
@@ -643,18 +707,22 @@ function readSetup(id: string): SetupPreferences {
   return { purpose: "personal", goals: [] };
 }
 function saveSetup(id: string, setup: SetupPreferences) { localStorage.setItem(preferencesKey(id), JSON.stringify(setup)); window.dispatchEvent(new Event("trackbuddy-setup")); }
-function Buddy() { return <svg className="buddy" viewBox="0 0 96 96" role="img" aria-label="TrackBuddy mascot"><rect x="12" y="20" width="72" height="60" rx="18" fill="#0c66e4"/><path d="M24 20v-3c0-6 5-10 11-10h26c6 0 11 4 11 10v3" fill="none" stroke="#172b4d" strokeWidth="5" strokeLinecap="round"/><rect x="22" y="33" width="52" height="34" rx="11" fill="#e9f2ff"/><circle cx="38" cy="48" r="3" fill="#172b4d"/><circle cx="58" cy="48" r="3" fill="#172b4d"/><path d="M42 56c3 3 9 3 12 0" fill="none" stroke="#172b4d" strokeWidth="3" strokeLinecap="round"/><path d="M30 80v5m36-5v5" stroke="#172b4d" strokeWidth="5" strokeLinecap="round"/></svg>; }
+function validateWorkspace(input: Parameters<typeof workspaceInputSchema.parse>[0]) {
+  const result = workspaceInputSchema.safeParse(input);
+  if (!result.success) throw new Error(result.error.issues.map((issue) => issue.message).join(" "));
+  return result.data;
+}
 function Onboarding({ onCreated }: { onCreated(): Promise<void> }) {
-  const [step, setStep] = useState(0), [purpose, setPurpose] = useState<SetupPreferences["purpose"]>("personal"), [goals, setGoals] = useState<string[]>(["transactions"]), [error, setError] = useState(""), [busy, setBusy] = useState(false);
+  const [step, setStep] = useState(0), [purpose, setPurpose] = useState<SetupPreferences["purpose"]>("business"), [goals, setGoals] = useState<string[]>(["transactions"]), [error, setError] = useState(""), [busy, setBusy] = useState(false);
   const [name, setName] = useState(""), [currency, setCurrency] = useState("LKR"), [locale, setLocale] = useState(navigator.language || "en-US"), [timezone, setTimezone] = useState(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"), [fiscal, setFiscal] = useState(1);
   const finish = async (demo = false) => { setBusy(true); setError(""); try {
-    const workspace = demo ? unwrap(await window.ledgerApi.workspaces.createDemo()) : unwrap(await window.ledgerApi.workspaces.create({ name: name.trim(), locale, currency, timezone, fiscalYearStartMonth: fiscal }));
+    const workspace = demo ? unwrap(await window.ledgerApi.workspaces.createDemo()) : unwrap(await window.ledgerApi.workspaces.create(validateWorkspace({ name: name.trim(), locale, currency, timezone, fiscalYearStartMonth: fiscal })));
     saveSetup(workspace.id, { purpose, goals }); await onCreated(); useLedgerStore.getState().setWorkspace(workspace.id);
   } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not create workspace"); } finally { setBusy(false); } };
   return <main className="auth-page onboarding"><Dialog.Root open><Dialog.Portal><Dialog.Overlay className="modal-overlay"/><Dialog.Content className="modal setup-modal" onEscapeKeyDown={(event)=>event.preventDefault()} onInteractOutside={(event)=>event.preventDefault()}>
-    <div className="setup-heading"><Buddy/><div><Dialog.Title>{step === 0 ? "Make TrackBuddy yours" : step === 1 ? "What would you like to do?" : "Create your first workspace"}</Dialog.Title><Dialog.Description>{step === 0 ? "A private place to understand your money, saved on this device." : step === 1 ? "Choose your priorities. You can change these later." : "Keep a set of accounts and transactions together."}</Dialog.Description></div></div>
+    <div className="setup-heading"><Buddy expression={step === 0 ? "welcome" : step === 1 ? "curious" : "cheerful"} /><div><Dialog.Title>{step === 0 ? "Make Tillgrove yours" : step === 1 ? "What would you like to do?" : "Create your first workspace"}</Dialog.Title><Dialog.Description>{step === 0 ? "Meet Pip, your wallet guide. Your finances stay on this device." : step === 1 ? "Choose your priorities. You can change these later." : "Keep a set of accounts and transactions together."}</Dialog.Description></div></div>
     <p className="setup-progress">Step {step + 1} of 3</p>
-    {step === 0 && <fieldset className="setup-options"><legend>How will you use TrackBuddy?</legend>{([['personal','Personal finances'],['business','Business finances']] as const).map(([id,label])=><label className="setup-choice" key={id}><input type="radio" checked={purpose===id} onChange={()=>setPurpose(id)}/><span><strong>{label}</strong><small>{id==='personal'?'Keep everyday spending and income in view.':'Follow income, expenses, invoices, and bills.'}</small></span></label>)}</fieldset>}
+    {step === 0 && <fieldset className="setup-options"><legend>How will you use Tillgrove?</legend>{([['personal','Personal finances'],['business','Business finances']] as const).map(([id,label])=><label className="setup-choice" key={id}><input type="radio" name="workspace-purpose" checked={purpose===id} onChange={()=>setPurpose(id)}/><span><strong>{label}</strong><small>{id==='personal'?'Keep everyday spending and income in view.':'Follow income, expenses, invoices, and bills.'}</small></span></label>)}</fieldset>}
     {step === 1 && <fieldset className="setup-options"><legend>Main uses</legend>{goalChoices.map(([id,label])=><label className="setup-choice" key={id}><input type="checkbox" checked={goals.includes(id)} onChange={(event)=>setGoals(event.target.checked?[...goals,id]:goals.filter((item)=>item!==id))}/><span>{label}</span></label>)}</fieldset>}
     {step === 2 && <div className="form-grid"><Field label="Workspace name"><Input value={name} onChange={(event)=>setName(event.target.value)} placeholder={purpose==='personal'?'My finances':'My business'} autoFocus/></Field><Field label="Currency"><Select value={currency} onChange={(event)=>setCurrency(event.target.value)}>{['LKR','USD','EUR','GBP','INR','AUD','CAD','JPY'].map((item)=><option key={item}>{item}</option>)}</Select></Field><Field label="Locale"><Input value={locale} onChange={(event)=>setLocale(event.target.value)}/></Field><Field label="Timezone"><Input value={timezone} onChange={(event)=>setTimezone(event.target.value)}/></Field><Field label="Fiscal year starts"><Select value={fiscal} onChange={(event)=>setFiscal(Number(event.target.value))}>{Array.from({length:12},(_,i)=><option key={i+1} value={i+1}>{new Intl.DateTimeFormat('en',{month:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2024,i,1)))}</option>)}</Select></Field></div>}
     {error && <div className="form-error" role="alert">{error}</div>}
@@ -687,9 +755,9 @@ function PageHeader({
     </div>
   );
 }
-function Dashboard({ workspace }: { workspace: Workspace }) {
-  const { dashboard: storedDashboard, refresh, loading, transactions } = useLedgerStore(),
-    [dashboard, setDashboard] = useState(storedDashboard),
+function Dashboard({ workspace, onAccountOpen, onTransactionOpen, onCategoriesOpen }: { workspace: Workspace; onAccountOpen(): void; onTransactionOpen(type: "income" | "expense"): void; onCategoriesOpen(): void }) {
+  const { refresh, loading, transactions, accounts, categories: workspaceCategories } = useLedgerStore(),
+    [dashboard, setDashboard] = useState<DashboardData>(),
     [period, setPeriod] = useState("this-month"),
     [range, setRange] = useState(() => dashboardPeriod("this-month")),
     [customFrom, setCustomFrom] = useState(range.from),
@@ -697,26 +765,20 @@ function Dashboard({ workspace }: { workspace: Workspace }) {
     [rangeError, setRangeError] = useState(""),
     [dashboardLoading, setDashboardLoading] = useState(false),
     [customOpen, setCustomOpen] = useState(false),
-    chart = useMemo(
-      () =>
-        ["income", "expenses"].flatMap((key) =>
-          (dashboard?.[key as "income" | "expenses"] ?? []).map((section) => ({
-            name: `${key === "income" ? "Income" : "Expense"} ${section.currency}`,
-            amount: Number(section.total),
-          })),
-        ),
-      [dashboard],
-    );
-  const categories = (kind: "income" | "expenses") =>
-    (dashboard?.[kind] ?? [])
-      .flatMap((section) =>
-        section.rows.map((row) => ({
-          ...row,
-          currency: section.currency,
-          amount: Number(row.amount),
-        })),
-      )
-      .sort((a, b) => b.amount - a.amount);
+    chartGroups = useMemo(() => {
+      const grouped = new Map<string, Array<{name: string; amount: number; exactAmount: string}>>();
+      for (const kind of ["income", "expenses"] as const) {
+        for (const section of dashboard?.[kind] ?? []) {
+          const rows = grouped.get(section.currency) ?? [];
+          rows.push({ name: kind === "income" ? "Income" : "Expenses", amount: Number(section.total), exactAmount: section.total });
+          grouped.set(section.currency, rows);
+        }
+      }
+      return [...grouped];
+    }, [dashboard]);
+  const hasAccount = accounts.some((account) => account.workspaceId === workspace.id && !account.isArchived);
+  const hasEntry = transactions.some((entry) => entry.workspaceId === workspace.id && !entry.deletedAt && (entry.type === "income" || entry.type === "expense" || entry.type === "transfer"));
+  const firstCategory = workspaceCategories.find((category) => category.workspaceId === workspace.id && !category.isArchived && (category.kind === "expense" || category.kind === "income"));
   useEffect(() => {
     let active = true;
     setDashboard(undefined);
@@ -737,80 +799,113 @@ function Dashboard({ workspace }: { workspace: Workspace }) {
     if (!customFrom || !customTo || customFrom > customTo) { setRangeError("Choose a complete date range where From is not after To."); return; }
     setPeriod("custom"); setRange({ from: customFrom, to: customTo }); setCustomOpen(false); setRangeError("");
   };
-  const pieDataFor = (kind: "income" | "expenses") => {
-    const rows = categories(kind),
-      topRows = rows.slice(0, 5),
-      otherAmount = rows.slice(5).reduce((sum, row) => sum + row.amount, 0);
-    return otherAmount
-      ? [
-          ...topRows,
-          {
-            id: "other",
-            name: "Other",
-            amount: otherAmount,
-            currency: rows[0]?.currency ?? workspace.currency,
-          },
-        ]
-      : topRows;
+  const pieDataFor = (section: NonNullable<typeof dashboard>["income"][number]) => {
+    const rows = section.rows.map((row) => ({ ...row, currency: section.currency, amount: Number(row.amount) })).sort((a, b) => b.amount - a.amount);
+    const topRows = rows.slice(0, 5), otherAmount = rows.slice(5).reduce((sum, row) => sum + row.amount, 0);
+    return otherAmount ? [...topRows, { id: "other", name: "Other", amount: otherAmount, currency: section.currency }] : topRows;
   };
-  return (
-    <>
-      <div className="dashboard-toolbar">
+  const pip = usePip(workspace.id);
+  useEffect(()=>{
+    if (hasAccount && !pip.unlocked.includes("Visor")) award(workspace.id,"setup");
+  },[hasAccount,workspace.id,pip.unlocked]);
+  const pie = (kind:"income"|"expenses")=>{
+          const sections = dashboard?.[kind] ?? [], title = kind === "income" ? "Income by category" : "Spending by category";
+          const colors = ["var(--category-first, #175cd3)", "#83bf9c", "#d99d77", "#80afe7", "#de8796", "#a4a5ad"];
+          return <Card key={kind} className="pie-card"><div className="card-title"><h2>{title}</h2></div>
+            {sections.length ? sections.map((section) => {
+              const pieData = pieDataFor(section), total = pieData.reduce((sum, row) => sum + row.amount, 0);
+              return <div className="currency-chart" key={section.currency}>
+                <h3>{section.currency}</h3>
+                <p className="sr-only">{title} in {section.currency}. {pieData.length} categories, totaling {total}.</p>
+                <div className="pie-chart" aria-hidden="true"><ResponsiveContainer><PieChart>
+                  <Pie isAnimationActive={false} data={pieData} dataKey="amount" nameKey="name" innerRadius="58%" outerRadius="80%" paddingAngle={2}>
+                    {pieData.map((row, index) => <Cell key={row.id} fill={colors[index]} />)}
+                  </Pie>
+                  <Tooltip formatter={(amount, name) => [formatMoney(Number(amount), section.currency, workspace.locale), name]} />
+                </PieChart></ResponsiveContainer></div>
+                <div className="pie-breakdown">{pieData.map((row, index) => <div key={row.id}>
+                  <i aria-hidden="true" style={{ backgroundColor: colors[index] }} />
+                  <span>{row.name} <small>{Math.round((row.amount / (total || 1)) * 100)}%</small></span>
+                  <Money value={String(row.amount)} currency={section.currency} />
+                </div>)}</div>
+              </div>;
+            }) : <Empty title="No category activity" text={`Post ${kind === "income" ? "income" : "expense"} entries to see this breakdown.`} />}
+          </Card>;
+  };
+  const count = (title:string,value:number,hint:string) => <Card className="metric"><span>{title}</span><strong>{value}</strong><small>{hint}</small></Card>;
+  const active = dashboard && !dashboardLoading && (hasEntry || hasAccount || dashboard.outstanding.length>0);
+  return <DashboardLayout business={readSetup(workspace.id).purpose==="business"} id={workspace.id} toolbar={<>
+      {!loading && !hasEntry && <section className="getting-started" aria-labelledby="getting-started-title">
+        <Buddy accessory={pip.equipped} expression={hasAccount ? "cheerful" : "welcome"} />
+        <div><h2 id="getting-started-title">{hasAccount ? "Record your first transaction" : "Start with an account"}</h2>
+          <p>{hasAccount ? "Add income or an expense to see your activity and balance here." : "Add a bank or cash account so you can record income and expenses."}</p></div>
+        {!hasAccount ? <Button onClick={onAccountOpen}>Add an account</Button> : firstCategory ? <Button onClick={() => onTransactionOpen(firstCategory.kind)}>Record a transaction</Button> : <Button onClick={onCategoriesOpen}>Create a category</Button>}
+        <ol className="setup-checklist" aria-label="Getting started progress">
+          <li><Check aria-hidden="true" /> Workspace ready</li>
+          <li aria-current={!hasAccount ? "step" : undefined}>{hasAccount ? <Check aria-hidden="true" /> : <WalletCards aria-hidden="true" />} {hasAccount ? "Account ready" : "Add your first account"}</li>
+          <li aria-current={hasAccount ? "step" : undefined}><ReceiptText aria-hidden="true" /> Record your first transaction</li>
+        </ol>
+      </section>}
+      {(hasEntry || hasAccount) && <div className="dashboard-toolbar">
         <div className="dashboard-periods" role="group" aria-label="Dashboard date range">
-          {[["this-month", "This month"], ["last-month", "Last month"], ["this-year", "This year"], ["last-six-months", "Last 6 months"]].map(([key, label]) => <Button key={key} type="button" variant={period === key ? "primary" : "secondary"} onClick={() => selectPeriod(key!)}>{label}</Button>)}
-          <Button type="button" variant={customOpen ? "primary" : "secondary"} aria-expanded={customOpen} onClick={() => setCustomOpen((open) => !open)}>Custom range</Button>
+          {[["this-month", "This month"], ["last-month", "Last month"], ["this-year", "This year"], ["last-six-months", "Last 6 months"]].map(([key, label]) => <Button key={key} type="button" variant={period === key ? "primary" : "secondary"} aria-pressed={period === key} onClick={() => selectPeriod(key!)}>{label}</Button>)}
+          <Button type="button" variant={customOpen ? "primary" : "secondary"} aria-expanded={customOpen} aria-pressed={period === "custom"} onClick={() => setCustomOpen((open) => !open)}>Custom range</Button>
           {customOpen && <><Input aria-label="Dashboard start date" type="date" value={customFrom} onChange={(event) => setCustomFrom(event.target.value)} /><Input aria-label="Dashboard end date" type="date" value={customTo} onChange={(event) => setCustomTo(event.target.value)} /><Button type="button" variant={period === "custom" ? "primary" : "secondary"} onClick={applyCustomRange}>Apply</Button></>}
         </div>
         <Button variant="secondary" onClick={() => void refresh()}>
           <RefreshCw className={loading ? "spin" : ""} /> Refresh
         </Button>
-      </div>
+      </div>}
       {rangeError && <div className="form-error dashboard-range-error" role="alert">{rangeError}</div>}
       {dashboardLoading && <div className="dashboard-loading" role="status">Updating dashboard…</div>}
-      <div className="metric-grid">
-        <Metric label="Included balance" sections={dashboard?.balances} />
-        <Metric label="Income" sections={dashboard?.income} />
-        <Metric label="Expenses" sections={dashboard?.expenses} />
-        <Card className="metric">
-          <span>Needs attention</span>
-          <strong>
-            {(dashboard?.pendingRecurring ?? 0) +
-              (dashboard?.overdueDocuments ?? 0)}
-          </strong>
-          <small>Recurring and overdue items</small>
-        </Card>
-      </div>
-      <div className="dashboard-grid">
-        <Card>
+    </>} widgets={{
+      flow: active && <Metric label="Cash flow" sections={dashboard.cashFlow} emptyCurrency={workspace.currency}/>,
+      invoices: active && count("Overdue invoices",dashboard.overdueInvoices,"Past due"),
+      bills: active && count("Upcoming bills",dashboard.upcomingBills,"Due today or later"),
+      balance: active && <Metric label="Included balance" sections={dashboard.balances}/>,
+      income: active && <Metric label="Income" sections={dashboard.income} emptyCurrency={workspace.currency}/>,
+      expenses: active && <Metric label="Expenses" sections={dashboard.expenses} emptyCurrency={workspace.currency}/>,
+      budgets: active && count("Budget alerts",dashboard.budgetAlerts.length,"At least 80% used"),
+      recurring: active && count("Recurring",dashboard.pendingRecurring,"Pending entries"),
+      trend: active && hasEntry && <Card>
           <div className="card-title">
             <div>
-              <span>SELECTED RANGE</span>
               <h2>Income and spending</h2>
             </div>
           </div>
-          {chart.length ? (
-            <div className="chart">
-              <ResponsiveContainer>
-                <BarChart data={chart}>
+          {chartGroups.length ? chartGroups.map(([currency, chart]) => (
+            <div key={currency} className="currency-chart">
+              <h3>{currency}</h3>
+              <div className="chart" aria-hidden="true"><ResponsiveContainer>
+                {dashboard.trend.filter(p=>p.currency===currency).length > 1 ?
+                <LineChart data={dashboard.trend.filter(p=>p.currency===currency).map(p=>({...p,income:Number(p.income),expenses:Number(p.expenses)}))}>
+                  <CartesianGrid vertical={false} stroke="var(--line)"/><XAxis dataKey="month" minTickGap={18} tickFormatter={v=>String(v).length===10?String(v).slice(5):String(v)} tick={{fill:"var(--muted)"}}/><YAxis width={75} tick={{fill:"var(--muted)"}}/>
+                  <Tooltip formatter={value=>formatMoney(Number(value),currency,workspace.locale)}/>
+                  <Line dataKey="income" name="Income" type="monotone" stroke="var(--chart-blue)" strokeWidth={3} dot={false} isAnimationActive={false}/>
+                  <Line dataKey="expenses" name="Expenses" stroke="var(--muted)" strokeDasharray="5 4" strokeWidth={2} dot={false} isAnimationActive={false}/>
+                </LineChart> : <BarChart data={chart}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} />
                   <XAxis dataKey="name" />
                   <YAxis />
                   <Tooltip />
-                  <Bar dataKey="amount" fill="#0c66e4" radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
+                  <Bar dataKey="amount" isAnimationActive={false} radius={[6,6,0,0]} maxBarSize={72}>{chart.map(row=><Cell key={row.name} fill={row.name==="Income"?"var(--chart-blue)":"#d39875"}/>)}</Bar>
+                </BarChart>}
+              </ResponsiveContainer></div>
+              <dl className="chart-values" aria-label={`Income and spending in ${currency}`}>
+                {chart.map((row) => <div key={row.name}><dt>{row.name}</dt><dd><Money value={row.exactAmount} currency={currency} /></dd></div>)}
+              </dl>
+              <div className="sr-only">{dashboard.trend.filter(p=>p.currency===currency).map(p=><p key={p.month}>{p.month} · Income {p.income} · Expenses {p.expenses} {currency}</p>)}</div>
             </div>
-          ) : (
+          )) : (
             <Empty
               title="No activity yet"
               text="Add a transaction to populate this chart."
             />
           )}
-        </Card>
-        <Card>
+        </Card>,
+      recent: active && hasEntry &&         <Card>
           <div className="card-title">
             <div>
-              <span>LATEST ACTIVITY</span>
               <h2>Recent entries</h2>
             </div>
           </div>
@@ -834,78 +929,33 @@ function Dashboard({ workspace }: { workspace: Workspace }) {
               text="Record income, an expense, or a transfer."
             />
           )}
-        </Card>
-      </div>
-      <div className="dashboard-grid category-charts">
-        {(["income", "expenses"] as const).map((kind) => {
-          const pieData = pieDataFor(kind),
-            colors = ["#0c66e4", "#36b37e", "#6554c0", "#ff8b00", "#e044a7", "#6b778c"],
-            total = pieData.reduce((sum, row) => sum + row.amount, 0),
-            title = kind === "income" ? "Income by category" : "Spending by category";
-          return (
-            <Card key={kind} className="pie-card">
-              <div className="card-title">
-                <div>
-                  <span>CATEGORY SHARE</span>
-                  <h2>{title}</h2>
-                </div>
-              </div>
-              {pieData.length ? (
-                <>
-                  <p className="sr-only">
-                    {title}. {pieData.length} categories, totaling {total}.
-                  </p>
-                  <div className="pie-chart">
-                    <ResponsiveContainer>
-                      <PieChart>
-                        <Pie data={pieData} dataKey="amount" nameKey="name" innerRadius="58%" outerRadius="80%" paddingAngle={2}>
-                          {pieData.map((row, index) => <Cell key={row.id} fill={colors[index]} />)}
-                        </Pie>
-                        <Tooltip formatter={(amount, name) => [new Intl.NumberFormat("en-LK", { style: "currency", currency: pieData[0]?.currency ?? workspace.currency }).format(Number(amount)), name]} />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  </div>
-                  <div className="pie-breakdown">
-                    {pieData.map((row, index) => (
-                      <div key={row.id}>
-                        <i style={{ backgroundColor: colors[index] }} />
-                        <span>{row.name} <small>{Math.round((row.amount / (total || 1)) * 100)}%</small></span>
-                        <Money value={String(row.amount)} currency={row.currency} />
-                      </div>
-                    ))}
-                  </div>
-                </>
-              ) : <Empty title="No category activity" text={`Post ${kind === "income" ? "income" : "expense"} entries to see this breakdown.`} />}
-            </Card>
-          );
-        })}
-      </div>
-    </>
-  );
+        </Card>,
+      expensesPie: active && hasEntry && pie("expenses"),
+      incomePie: active && hasEntry && pie("income"),
+      due: active && <Card><div className="card-title"><h2>Outstanding documents</h2></div>
+        {dashboard.outstanding.length ? <div className="compact-list">{dashboard.outstanding.map(doc=><div key={doc.id}>
+          <span><strong>{doc.contactName}</strong><small>{doc.kind} {doc.number} · {doc.status==="overdue"?"Overdue":"Due"} {doc.dueDate}</small></span>
+          <Money value={doc.total} currency={doc.currency}/>
+        </div>)}</div> : <Empty title="All caught up" text="No unpaid invoices or bills."/>}
+      </Card>,
+      progress: !pip.hidden && <><PipPanel id={workspace.id}/><StreakProgress workspace={workspace} revision={transactions}/></>
+    }}/>;
 }
 function Metric({
   label,
   sections,
+  emptyCurrency,
 }: {
   label: string;
+  emptyCurrency?: string;
   sections?: Array<{ currency: string; total: string }>;
 }) {
-  const first = sections?.[0];
+  const locale = useWorkspaceLocale();
   return (
     <Card className="metric">
       <span>{label}</span>
-      <strong>
-        {first ? (
-          <Money value={first.total} currency={first.currency} />
-        ) : (
-          <span>—</span>
-        )}
-      </strong>
-      <small>
-        {sections && sections.length > 1
-          ? `${sections.length} currencies kept separate`
-          : "Current period"}
-      </small>
+      {sections?.length ? <div className="metric-values">{sections.map((section) => <strong key={section.currency}>{!formatMoney(section.total,section.currency,locale).includes(section.currency) && <span className="metric-currency">{section.currency}</span>} <Money value={section.total} currency={section.currency} /></strong>)}</div> : <strong>{emptyCurrency ? <Money value="0" currency={emptyCurrency} /> : "No accounts included"}</strong>}
+      <small>{sections && sections.length > 1 ? "Currencies shown separately" : "Selected period"}</small>
     </Card>
   );
 }
@@ -927,8 +977,8 @@ function Transactions({ workspace }: { workspace: Workspace }) {
         .toLowerCase()
         .includes(search.toLowerCase()),
     ),
-    income=visible.filter((entry)=>entry.type==='income').reduce((sum,entry)=>sum+Number(entry.amount),0),
-    expenses=visible.filter((entry)=>entry.type==='expense').reduce((sum,entry)=>sum+Number(entry.amount),0),
+    totals=visible.filter((entry)=>!entry.deletedAt && (entry.type==='income' || entry.type==='expense')).reduce<Record<string,{income:Decimal;expenses:Decimal}>>((result,entry)=>{const total=result[entry.currency]??{income:new Decimal(0),expenses:new Decimal(0)};if(entry.type==='income')total.income=total.income.plus(entry.amount);else total.expenses=total.expenses.plus(entry.amount);result[entry.currency]=total;return result},{}),
+    summary=Object.entries(totals).length ? Object.entries(totals) : [[workspace.currency,{income:new Decimal(0),expenses:new Decimal(0)}]] as Array<[string,{income:Decimal;expenses:Decimal}]>,
     groups = Object.entries(
       visible.reduce<Record<string, JournalEntry[]>>((result, entry) => {
         (result[entry.date] ??= []).push(entry);
@@ -962,7 +1012,10 @@ function Transactions({ workspace }: { workspace: Workspace }) {
           </Button>
         }
       />
-      <div className="transaction-summary" aria-label="Transaction period summary"><div><span>Income</span><strong><Money value={String(income)} currency={workspace.currency} tone="income"/></strong></div><div><span>Expenses</span><strong><Money value={String(expenses)} currency={workspace.currency} tone="expense"/></strong></div><div className={income-expenses<0?'negative-flow':''}><span>Net flow</span><strong><Money value={String(income-expenses)} currency={workspace.currency} tone="net"/></strong></div></div>
+      <div aria-label="Transaction period summary">{summary.map(([currency,total]) => <section key={currency} aria-label={`${currency} summary`}>
+        {summary.length > 1 && <h2 className="summary-currency">{currency}</h2>}
+        <div className="transaction-summary"><div><span>Income</span><strong><Money value={total.income.toString()} currency={currency} tone="income"/></strong></div><div><span>Expenses</span><strong><Money value={total.expenses.toString()} currency={currency} tone="expense"/></strong></div><div className={total.income.minus(total.expenses).isNegative()?'negative-flow':''}><span>Net flow</span><strong><Money value={total.income.minus(total.expenses).toString()} currency={currency} tone="net"/></strong></div></div>
+      </section>)}</div>
       <Card>
         <div className="table-tools">
           <div className="search">
@@ -1264,6 +1317,21 @@ function TransactionModal({
           unwrap(
             await window.ledgerApi.attachments.add(workspace.id, posted.id),
           );
+        if (!entry) {
+          window.dispatchEvent(new CustomEvent("trackbuddy-recorded", { detail: workspace.id }));
+          try {
+            const result = await window.ledgerApi.transactions.milestoneCount(workspace.id);
+            if (result.ok && (result.data === 1 || result.data === 100)) {
+              const key = `trackbuddy:milestone:${workspace.id}:${result.data}`;
+              if (!localStorage.getItem(key)) {
+                localStorage.setItem(key, "1");
+                window.dispatchEvent(new CustomEvent("trackbuddy-celebration", {
+                  detail: result.data === 1 ? "You recorded your first transaction." : "You recorded 100 transactions.",
+                }));
+              }
+            }
+          } catch { /* Optional feedback must not change the outcome of a posted transaction. */ }
+        }
       },
       () => { onOpenChange(false); void onSaved?.(); },
     );
@@ -1710,17 +1778,18 @@ function AccountEditModal({
     </Modal>
   );
 }
-function BalanceAdjustmentModal({open,onOpenChange,account}:{open:boolean;onOpenChange(value:boolean):void;account:FinancialAccount}){const action=useAction(),submit=(event:FormEvent<HTMLFormElement>)=>{event.preventDefault();const form=new FormData(event.currentTarget);void action.run(async()=>{unwrap(await window.ledgerApi.accounts.adjustBalance(account.id,{date:value(form,'date'),desiredBalance:value(form,'balance'),note:value(form,'note')}))},()=>onOpenChange(false))};return <Modal open={open} onOpenChange={onOpenChange} title="Adjust account balance" description={`Current balance: ${new Intl.NumberFormat('en-LK',{style:'currency',currency:account.currency}).format(Number(account.balance))}. This posts an audited adjustment.`}><form className="form-grid" onSubmit={submit}><Field label="Date"><Input name="date" type="date" defaultValue={today()} required/></Field><Field label="Desired current balance"><Input name="balance" defaultValue={account.balance} inputMode="decimal" required/></Field><Field label="Note"><Input name="note" placeholder="Reason for this adjustment"/></Field>{action.error&&<div className="form-error full" role="alert">{action.error}</div>}<div className="modal-actions full"><Button type="button" variant="secondary" onClick={()=>onOpenChange(false)}>Cancel</Button><Button disabled={action.busy}>Post adjustment</Button></div></form></Modal>}
+function BalanceAdjustmentModal({open,onOpenChange,account}:{open:boolean;onOpenChange(value:boolean):void;account:FinancialAccount}){const locale=useWorkspaceLocale(),action=useAction(),submit=(event:FormEvent<HTMLFormElement>)=>{event.preventDefault();const form=new FormData(event.currentTarget);void action.run(async()=>{unwrap(await window.ledgerApi.accounts.adjustBalance(account.id,{date:value(form,'date'),desiredBalance:value(form,'balance'),note:value(form,'note')}))},()=>onOpenChange(false))};return <Modal open={open} onOpenChange={onOpenChange} title="Adjust account balance" description={`Current balance: ${formatMoney(account.balance, account.currency, locale)}. This posts an audited adjustment.`}><form className="form-grid" onSubmit={submit}><Field label="Date"><Input name="date" type="date" defaultValue={today()} required/></Field><Field label="Desired current balance"><Input name="balance" defaultValue={account.balance} inputMode="decimal" required/></Field><Field label="Note"><Input name="note" placeholder="Reason for this adjustment"/></Field>{action.error&&<div className="form-error full" role="alert">{action.error}</div>}<div className="modal-actions full"><Button type="button" variant="secondary" onClick={()=>onOpenChange(false)}>Cancel</Button><Button disabled={action.busy}>Post adjustment</Button></div></form></Modal>}
 export { BalanceAdjustmentModal };
 
 function RefreshingBalanceAdjustmentModal({open,onOpenChange,account,onSaved}:{open:boolean;onOpenChange(value:boolean):void;account:FinancialAccount;onSaved():void|Promise<void>}) {
+  const locale = useWorkspaceLocale();
   const action=useAction();
   const submit=(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault();
     const form=new FormData(event.currentTarget);
     void action.run(async()=>{unwrap(await window.ledgerApi.accounts.adjustBalance(account.id,{date:value(form,"date"),desiredBalance:value(form,"balance"),note:value(form,"note")}));},()=>{onOpenChange(false);void onSaved();});
   };
-  return <Modal open={open} onOpenChange={onOpenChange} title="Adjust account balance" description={`Current balance: ${new Intl.NumberFormat("en-LK",{style:"currency",currency:account.currency}).format(Number(account.balance))}. This posts an audited adjustment.`}>
+  return <Modal open={open} onOpenChange={onOpenChange} title="Adjust account balance" description={`Current balance: ${formatMoney(account.balance, account.currency, locale)}. This posts an audited adjustment.`}>
     <form className="form-grid" onSubmit={submit}><Field label="Date"><Input name="date" type="date" defaultValue={today()} required/></Field><Field label="Desired current balance"><Input name="balance" defaultValue={account.balance} inputMode="decimal" required/></Field><Field label="Note"><Input name="note" placeholder="Reason for this adjustment"/></Field>{action.error&&<div className="form-error full" role="alert">{action.error}</div>}<div className="modal-actions full"><Button type="button" variant="secondary" onClick={()=>onOpenChange(false)}>Cancel</Button><Button disabled={action.busy}>Post adjustment</Button></div></form>
   </Modal>;
 }
@@ -2684,7 +2753,10 @@ function Reports({ workspace }: { workspace: Workspace }) {
                   from,
                   to,
                   format,
-                )
+                ).then(result=>{
+                  if (!result.ok) setError(result.error.message);
+                  else if (result.data) award(workspace.id,"report");
+                }).catch(()=>setError("Could not export this report."))
               }
             >
               {format.toUpperCase()}
@@ -2702,7 +2774,7 @@ function Reports({ workspace }: { workspace: Workspace }) {
                   return <section className="trend-report" key={currency}>
                     <h3>{currency}</h3>
                     <div className="trend-chart">
-                      <ResponsiveContainer><BarChart data={points}><CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="month" /><YAxis /><Tooltip formatter={(amount, name) => [new Intl.NumberFormat("en-LK", { style: "currency", currency }).format(Number(amount)), name]} /><Legend /><Bar dataKey="income" name="Income" fill="#1f845a" radius={[4, 4, 0, 0]} /><Bar dataKey="expenses" name="Expenses" fill="#c9372c" radius={[4, 4, 0, 0]} /></BarChart></ResponsiveContainer>
+                      <ResponsiveContainer><BarChart data={points}><CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="month" /><YAxis /><Tooltip formatter={(amount, name) => [formatMoney(Number(amount), currency, workspace.locale), name]} /><Legend /><Bar dataKey="income" name="Income" fill="#1f845a" radius={[4, 4, 0, 0]} /><Bar dataKey="expenses" name="Expenses" fill="#c9372c" radius={[4, 4, 0, 0]} /></BarChart></ResponsiveContainer>
                     </div>
                     <div className="report-section trend-breakdown">{points.map((point) => <div key={point.month}><span>{point.month}</span><span>Income <Money value={point.income} currency={currency} tone="income" /> Expenses <Money value={point.expenses} currency={currency} tone="expense" /></span></div>)}</div>
                   </section>;
@@ -2773,11 +2845,15 @@ function Audit() {
 }
 function SettingsPage({ workspace }: { workspace: Workspace }) {
   const [status, setStatus] = useState<{ helloEnrolled: boolean }>(),
+    [guideOpen, setGuideOpen] = useState(false),
+    [sampleMessage, setSampleMessage] = useState(""),
     [available, setAvailable] = useState(false),
     [message, setMessage] = useState(""),
-    [theme, setTheme] = useState<AppTheme>("vercel"),
+    [theme, setTheme] = useState<AppTheme>("charcoal"),
     [setup, setSetup] = useState(() => readSetup(workspace.id)),
-    [isDemo, setIsDemo] = useState(false);
+    [isDemo, setIsDemo] = useState(false),
+    [backupBusy, setBackupBusy] = useState(false),
+    [backupMessage, setBackupMessage] = useState("");
   useEffect(() => { setSetup(readSetup(workspace.id)); void window.ledgerApi.workspaces.isDemo(workspace.id).then((result) => { if (result.ok) setIsDemo(result.data); }); }, [workspace.id]);
   useEffect(() => {
     void window.ledgerApi.auth.status().then((result) => {
@@ -2810,33 +2886,24 @@ function SettingsPage({ workspace }: { workspace: Workspace }) {
         title="Settings"
         description="Workspace defaults and application access."
       />
-      <div className="two-column">
-        <Card><h2>Your priorities</h2><p className="muted">Selected sections appear first in the sidebar. All sections remain available.</p><Field label="Use"><Select value={setup.purpose} onChange={(event)=>{const next={...setup,purpose:event.target.value as SetupPreferences["purpose"]};setSetup(next);saveSetup(workspace.id,next)}}><option value="personal">Personal</option><option value="business">Business</option></Select></Field><div className="setup-options">{goalChoices.map(([id,label])=><label className="setup-choice" key={id}><input type="checkbox" checked={setup.goals.includes(id)} onChange={(event)=>{const next={...setup,goals:event.target.checked?[...setup.goals,id]:setup.goals.filter((item)=>item!==id)};setSetup(next);saveSetup(workspace.id,next)}}/>{label}</label>)}</div></Card>
-        <Card><h2>Sample workspace</h2><p className="muted">Explore example transactions in a separate workspace.</p>{isDemo ? <Button variant="danger" onClick={()=>{if(window.confirm("Remove this sample workspace and everything in it?")) void window.ledgerApi.workspaces.removeDemo(workspace.id).then(async (result)=>{if(result.ok){localStorage.removeItem(preferencesKey(workspace.id));await useLedgerStore.getState().loadWorkspaces()}else setMessage(result.error.message)})}}>Remove sample workspace</Button> : <Button variant="secondary" onClick={()=>void window.ledgerApi.workspaces.createDemo().then(async (result)=>{if(result.ok){await useLedgerStore.getState().loadWorkspaces();useLedgerStore.getState().setWorkspace(result.data.id)}else setMessage(result.error.message)})}>Open sample workspace</Button>}{message && <p role="status">{message}</p>}</Card>
-        <Card>
-          <h2>Appearance</h2>
-          <p className="muted">Choose a theme for this device.</p>
-          <div className="theme-grid">
-            {(
-              ["vercel", "midnight", "dark", "peach", "pink"] as AppTheme[]
-            ).map((item) => (
-              <button
-                key={item}
-                className={
-                  theme === item ? "theme-option selected" : "theme-option"
-                }
-                onClick={() => {
-                  document.documentElement.dataset.theme = item;
-                  setTheme(item);
-                  void window.ledgerApi.preferences.setTheme(item);
-                }}
-              >
-                <i className={`theme-swatch ${item}`} />
-                <span>{item}</span>
-              </button>
-            ))}
-          </div>
-        </Card>
+      <div className="settings-layout">
+        <nav className="settings-index" aria-label="Settings sections" onClick={event => {
+          const link = (event.target as HTMLElement).closest("a");
+          const destination = link?.hash.slice(1);
+          if (destination) {
+            event.preventDefault();
+            const section = document.getElementById(destination);
+            section?.focus({ preventScroll: true });
+            section?.scrollIntoView({ block: "start" });
+          }
+        }}>
+          <a href="#settings-workspace">Workspace</a>
+          <a href="#settings-device">Appearance &amp; security</a>
+          <a href="#settings-backup">Backup &amp; cloud</a>
+        </nav>
+        <section tabIndex={-1} id="settings-workspace" aria-labelledby="settings-workspace-title">
+          <h2 className="settings-group-title" id="settings-workspace-title">Workspace</h2>
+          <div className="settings-grid">
         <Card>
           <h2>{workspace.name}</h2>
           <div className="settings-list">
@@ -2854,6 +2921,44 @@ function SettingsPage({ workspace }: { workspace: Workspace }) {
             </div>
           </div>
         </Card>
+        <Card><h2>Your priorities</h2><p className="muted">Selected sections appear first in the sidebar. All sections remain available.</p><Field label="Use"><Select value={setup.purpose} onChange={(event)=>{const next={...setup,purpose:event.target.value as SetupPreferences["purpose"]};setSetup(next);saveSetup(workspace.id,next)}}><option value="personal">Personal</option><option value="business">Business</option></Select></Field><div className="setup-options">{goalChoices.map(([id,label])=><label className="setup-choice" key={id}><input type="checkbox" checked={setup.goals.includes(id)} onChange={(event)=>{const next={...setup,goals:event.target.checked?[...setup.goals,id]:setup.goals.filter((item)=>item!==id)};setSetup(next);saveSetup(workspace.id,next)}}/>{label}</label>)}</div></Card>
+        <Card><h2>Sample workspace</h2><p className="muted">Explore example transactions in a separate workspace.</p>{isDemo ? <Button variant="danger" onClick={()=>{if(window.confirm("Remove this sample workspace and everything in it?")) void window.ledgerApi.workspaces.removeDemo(workspace.id).then(async (result)=>{if(result.ok){localStorage.removeItem(preferencesKey(workspace.id));await useLedgerStore.getState().loadWorkspaces()}else setSampleMessage(result.error.message)})}}>Remove sample workspace</Button> : <Button variant="secondary" onClick={()=>void window.ledgerApi.workspaces.createDemo().then(async (result)=>{if(result.ok){await useLedgerStore.getState().loadWorkspaces();useLedgerStore.getState().setWorkspace(result.data.id)}else setSampleMessage(result.error.message)})}>Open sample workspace</Button>}{sampleMessage && <p role="status">{sampleMessage}</p>}</Card>
+        <Card>
+          <h2>Getting started</h2>
+          <p className="muted">Find your way from an empty workspace to your first recorded transaction.</p>
+          <Button variant="secondary" onClick={() => setGuideOpen(true)}><BookOpen aria-hidden="true" /> Open quick guide</Button>
+        </Card>
+          </div>
+        </section>
+        <section tabIndex={-1} id="settings-device" aria-labelledby="settings-device-title">
+          <h2 className="settings-group-title" id="settings-device-title">Appearance &amp; security</h2>
+          <div className="settings-grid">
+        <Card>
+          <h2>Appearance</h2>
+          <p className="muted">Choose a theme for this device.</p>
+          <div className="theme-grid">
+            {(
+              ["charcoal", "vercel", "midnight", "dark", "peach", "pink", "citrus"] as AppTheme[]
+            ).map((item) => (
+              <button
+                key={item}
+                aria-pressed={theme === item}
+                className={
+                  theme === item ? "theme-option selected" : "theme-option"
+                }
+                onClick={() => {
+                  document.documentElement.dataset.theme = item;
+                  setTheme(item);
+                  void window.ledgerApi.preferences.setTheme(item);
+                }}
+              >
+                <i className={`theme-swatch ${item}`} />
+                <span>{item}</span>
+              </button>
+            ))}
+          </div>
+        </Card>
+        <PipPanel key={workspace.id} id={workspace.id} settings />
         <Card>
           <h2>Windows Hello</h2>
           <p className="muted">
@@ -2877,7 +2982,33 @@ function SettingsPage({ workspace }: { workspace: Workspace }) {
           </div>
           {message && <div className="info-box">{message}</div>}
         </Card>
+          </div>
+        </section>
+        <section tabIndex={-1} id="settings-backup" aria-labelledby="settings-backup-title">
+          <h2 className="settings-group-title" id="settings-backup-title">Backup &amp; cloud</h2>
+          <div className="settings-grid">
+        <Card>
+          <h2>Local backup</h2>
+          <p className="muted">Back up all workspaces and attachments to a folder you choose. The backup is not encrypted, so store it somewhere secure.</p>
+          <p className="muted">Restoring replaces current data and the PIN with those in the backup. Tillgrove will ask for confirmation and restart.</p>
+          <div className="backup-actions">
+            <Button disabled={backupBusy} onClick={() => { setBackupBusy(true); setBackupMessage(""); void window.ledgerApi.backup.create().then((result) => { if (!result.ok) setBackupMessage(result.error.message); else if (result.data) { award(workspace.id,"backup"); setBackupMessage(`Backup saved to ${result.data}`); } }).catch(() => setBackupMessage("Could not create the backup. Try again.")).finally(() => setBackupBusy(false)); }}>Create backup</Button>
+            <Button variant="secondary" disabled={backupBusy} onClick={() => { setBackupBusy(true); setBackupMessage(""); void window.ledgerApi.backup.restore().then((result) => { if (!result.ok) setBackupMessage(result.error.message); }).catch(() => setBackupMessage("Could not restore the backup. Try again.")).finally(() => setBackupBusy(false)); }}>Restore backup</Button>
+          </div>
+          {backupMessage && <p role="status" className="backup-message">{backupMessage}</p>}
+        </Card>
+        <CloudBackupPanel />
+          </div>
+        </section>
       </div>
+      <Modal open={guideOpen} onOpenChange={setGuideOpen} title="Your first transaction" description="Follow these steps in your own workspace or practice in the sample workspace.">
+        <ol className="settings-guide">
+          <li><strong>Create a workspace.</strong> Choose New workspace and name it for your personal or business finances.</li>
+          <li><strong>Add an account.</strong> Open Accounts and add the cash or bank account you want to track.</li>
+          <li><strong>Record a transaction.</strong> Use Quick Add to choose income, expense, or transfer, then review the new balance in Overview.</li>
+          <li><strong>Make a backup.</strong> Open Settings and choose Create backup under Backup &amp; cloud.</li>
+        </ol>
+      </Modal>
     </>
   );
 }
