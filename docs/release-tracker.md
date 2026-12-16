@@ -7,6 +7,11 @@
 - [x] Type checking, lint, 48 unit tests, production build and four packaged Windows tests passed. Reviewed the light and dark size previews and packaged dashboard. Verified all ten icon sizes in both executables and the package security settings. The renderer bundle warning remains.
 - [x] Unsigned x64 installer SHA-256 `18361386DB4199A4958F4F5B1BC50FCBF790D4318EA9A227F6257EC3858439FD`. Clean installation, installed shortcut and upgrade checks remain open. No public release.
 
+## Contributor workflow · 16 December 2026
+
+- [x] README and CONTRIBUTING now explain the current pull request base, review path to `main`, Windows CI checks, Playwright test scope, Worker test command, and manual release approvals. Documentation only; no app tests were run for this update.
+- [ ] Clean installation, upgrade, signing, tester rollout and public release remain open; see the Private Windows beta checklist below.
+
 ## PIN clarity · 16 December 2026 · 1.0.2
 
 - [x] Removed low-contrast banners, simplified PIN creation and unlock, and kept the local file encryption notice visible. Windows Hello alternatives appear only when enrolled. No authentication or storage changes.
@@ -61,6 +66,16 @@ Owner-supplied checklist; requirements and acceptance depend on the selected pro
 - [ ] Product download or delivery instructions that reflect the release actually available.
 
 These are readiness tasks, not confirmation of provider approval or authorization to publish, deploy, or enable billing.
+
+## Paid cloud billing and dispute readiness · 16 December 2026
+
+The payment gateway is undecided, Creem approval is pending, and the app has no checkout or license-key activation flow. Keep customer billing disabled until the provider and launch policies are approved and tested.
+
+- [ ] Confirm the selected provider's current contract, seller account fee schedule, chargeback liability, evidence deadlines, and refund process. Creem's terms assign the merchant chargeback amounts and associated fees; its public article cites a $25 USD/EUR fee, which must be checked against the approved account and written terms. [Creem Merchant Terms](https://www.creem.io/terms), [public chargeback article](https://www.creem.io/blog/chargeback-fees).
+- [ ] Decide and test the renewal reminder, billing portal/cancellation path, statement-descriptor disclosure, refund policy, and customer support response target in sandbox. Confirm provider support for pre-renewal notices; the Creem webhook reference consulted 16 December 2026 does not list `subscription.renewal_upcoming`. Do not commit to a 48-hour refund or assume one prevents a fee without confirmation. [Creem webhook reference](https://docs.creem.io/skills/creem-api/WEBHOOKS).
+- [ ] Define and test minimal, access-controlled, time-limited dispute evidence and provider checkout fraud controls. Record billing and entitlement events needed for a dispute; exclude ledger contents and avoid collecting raw IP or full device names by default. Device activation limits apply only if a separate license-key product is chosen.
+
+See the [cloud payments and signing guide](cloud-payments-and-signing-guide.md#chargebacks-refunds-and-activation-evidence) and [launch roadmap](launch-roadmap-and-open-decisions.md#3-creem-application-and-sandbox-billing) for implementation detail. These remain open work; no billing implementation or live charge was performed.
 
 ## Current module: workspace regional settings
 

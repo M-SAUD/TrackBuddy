@@ -34,7 +34,19 @@ npm ci
 npm start
 ```
 
-For this development branch, run `git switch trackbuddy/local-backup-cloud-foundation` after cloning if it is available on the remote. The first launch asks you to create an app PIN. Choose **Explore sample data** to try fictional records.
+For the current development build, run `git switch tillgrove/local-backup-cloud-foundation` after cloning if it is available on the remote. The first launch asks you to create an app PIN. Choose **Explore sample data** to try fictional records.
+
+## Development and release workflow
+
+Contributors make a focused branch and open a pull request; changes reach the app after maintainer review and merge. The current review queue uses `tillgrove/release-readiness` as the integration branch: task branches target that branch, then a separate maintainer pull request carries reviewed changes to `main`. Check the pull request's base branch and [contribution guide](CONTRIBUTING.md) before starting, since branch targets can change.
+
+GitHub Actions runs the [Windows verification workflow](.github/workflows/windows.yml) on pull requests and pushes to `main`. It runs type checking, lint, the Vitest unit suite, the production build, packaged Electron Playwright tests, and an unsigned installer/package check. This workflow checks code; it does not sign, publish, or automatically release an installer. The separate [Windows launch playbook](docs/desktop-launch-playbook.md) describes the manual release steps and approvals.
+
+`npm test` runs the unit tests. `npm run test:e2e` runs the Playwright scenarios in `tests/e2e/packaged.spec.ts`. Before that, set `$env:E2E_BUILD = "1"` in PowerShell and run `npm run package` to create an unpacked Windows app under `out/`; Playwright launches that executable with an isolated temporary data directory. It does not run the Setup installer or verify an upgrade. For Worker changes, run `npx vitest run --config cloud/vitest.config.ts`; that suite is separate from the current Windows workflow.
+
+Windows publication is a separate manual process: prepare and test a versioned commit, sign and timestamp the installer with the approved publisher, verify clean install and upgrade, then create a draft GitHub prerelease with the installer, checksum, and notes. Publish only after owner approval. Merging a pull request or passing CI does not publish a release.
+
+As of 16 December 2026, there is no published Windows installer release. The latest local installer is unsigned, and clean installation, upgrade, signing, and tester checks remain open in the [release tracker](docs/release-tracker.md).
 
 Run the project checks with:
 

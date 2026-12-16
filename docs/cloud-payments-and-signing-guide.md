@@ -1,6 +1,6 @@
 # Cloud sign-in, payments and Windows signing
 
-Research and decisions: 13 December 2026. Verify provider eligibility, terms and fees directly before applying. This is a plan, not a claim that paid cloud or Google sign-in is live.
+Research and decisions: 13–16 December 2026. Verify provider eligibility, terms and fees directly before applying. This is a plan, not a claim that paid cloud or Google sign-in is live.
 
 ## Supabase, Cloudflare and R2
 
@@ -27,6 +27,22 @@ Merchant of record (MoR) means the provider resells the digital product and gene
 | Webxpay and DirectPay | Local alternatives mentioned in [Sri Lankan developer discussion](https://www.reddit.com/r/DevLK/comments/1xce3fb/payment_gateways_available_in_sri_lanka_for_a/). These are individual reports, not verified fees or endorsement; request written terms and test payouts. |
 
 Stripe's [global list](https://stripe.com/global) lists the **UAE**, but does not list **Qatar or Sri Lanka** for standard Stripe Payments accounts as of this research date. Stripe describes available [UAE products and methods](https://support.stripe.com/questions/which-payments-methods-and-products-are-available-in-the-uae). A genuine eligible UAE business still needs Stripe verification and compliant banking; residence or forming an entity does not automatically guarantee approval. Stripe Managed Payments eligibility is separate from ordinary Stripe Payments eligibility. Before selecting a gateway, compare onboarding, supported seller and owner identity, actual settlement to your bank, refund/chargeback handling, tax, fees and sandbox webhook reliability. Do not charge customers before the owner chooses a provider and the cloud release gates pass.
+
+## Chargebacks, refunds and activation evidence
+
+Review dated 16 December 2026. These are release tasks, not a selected provider or approved customer policy. Paid billing is not integrated, Creem approval is pending, and the gateway remains an owner decision.
+
+Creem's [current Merchant Terms](https://www.creem.io/terms) say Creem handles refunds and chargebacks through its service, while the merchant determines refund eligibility, requests refunds through the merchant account, and remains financially responsible for the disputed amount and associated fees except where the chargeback is solely caused by Creem. The terms do not set a fixed dispute fee; they direct merchants to the applicable account or website procedures. Creem's [public chargeback article](https://www.creem.io/blog/chargeback-fees) currently cites a $25 USD/EUR fee. Treat that as indicative only: confirm the fee schedule, dispute deadlines, evidence requirements, and any exception or refund behavior in the approved merchant account and written terms before deciding whether Creem is acceptable. A refund inside 48 hours is not an approved policy and must not be assumed to avoid a dispute fee.
+
+Before a paid pilot:
+
+- [ ] Decide the refund eligibility and customer response policy, including who can approve a refund and the target response time. Use the selected provider's refund path and verify its effects on fees, entitlements, and records in sandbox.
+- [ ] Confirm whether the provider sends a pre-renewal notice or exposes a supported upcoming-renewal event. The Creem [webhook reference](https://docs.creem.io/skills/creem-api/WEBHOOKS) consulted on this date lists payment, cancellation, refund, and dispute events, but does not list `subscription.renewal_upcoming`. If reminders are needed and Creem does not supply them, evaluate a backend schedule from provider-confirmed subscription dates. Make the cancellation or billing-management path easy to find and test it end to end.
+- [ ] Explain the statement descriptor and renewal interval before checkout. Test checkout receipts, reminder delivery, one-step cancellation or the provider's equivalent, refund handling, and support replies with test accounts.
+- [ ] Keep dispute evidence limited to what is useful: internal account and provider transaction/subscription IDs, entitlement or delivery timestamps, app version, verified event history, and relevant support, refund, and cancellation actions. Define access controls and retention. Do not include ledger contents, raw payment details, raw IP addresses, or full machine names in evidence by default; review any additional personal data in the privacy notice first.
+- [ ] Use the provider's checkout risk controls, and add reasonable request limits and server-side validation before granting entitlements. Require trustworthy payment confirmation from verified provider events; never treat a renderer or client-provided success signal as proof of payment.
+
+Tillgrove currently has no Creem checkout, license-key activation, or device activation flow. License activation limits such as two or three devices, email-to-key delivery rules, and Creem's `instance_name` field apply only if the owner later chooses a separate license-key product. If that happens, choose the limit and data fields deliberately; do not put customer email, full device names, or IP addresses in an activation label by default.
 
 ## Windows signing for beginners
 
